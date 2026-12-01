@@ -62,6 +62,7 @@ export async function connectApp(port, { timeout = 240_000, app = null } = {}) {
   const deadline = Date.now() + timeout;
   let lastError = null;
   let endpointReady = false;
+  let attempts = 0;
   while (Date.now() < deadline) {
     const exitCode = app?.child?.exitCode ?? null;
     if (exitCode !== null) {
@@ -97,6 +98,10 @@ ${app?.log()?.slice(-4000) ?? ""}`,
       }
     }
     await sleep(750);
+    attempts += 1;
+    if (attempts % 10 === 0) {
+      console.log(`e2e: still waiting for the DevTools endpoint (${lastError})`);
+    }
   }
   throw new Error(
     `could not connect to the application: ${lastError}

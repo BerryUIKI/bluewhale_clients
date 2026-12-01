@@ -20,12 +20,25 @@ import {
 } from "./harness.mjs";
 
 const artifacts = join(repoRoot, "e2e", "desktop", "artifacts");
+console.log(`e2e: node ${process.version} ${process.arch} on ${process.platform}`);
 await mkdir(artifacts, { recursive: true });
 
 const dataDir = await createDataDir();
+console.log(`e2e: data directory ${dataDir}`);
 const port = await findPort();
+console.log(`e2e: debugging port ${port}`);
 const app = launchApp({ dataDir, port });
+console.log(`e2e: application started with pid ${app.child.pid}`);
 let connected = null;
+
+process.on("uncaughtException", (error) => {
+  console.error(`e2e: uncaught exception: ${error?.stack ?? error}`);
+  process.exitCode = 1;
+});
+process.on("unhandledRejection", (error) => {
+  console.error(`e2e: unhandled rejection: ${error?.stack ?? error}`);
+  process.exitCode = 1;
+});
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let completed = 0;
