@@ -36,13 +36,20 @@ All notable changes to the Bluewhale clients are documented in this file. The pr
 - `clients-ipc` dashboard and report commands: `dashboard_load` and `report_category_ranking`, with exact money DTOs, optional converted totals, native balances, day cash flow, ranked rows, and the missing-rate pair. The bindings were regenerated and the drift test covers them.
 - The core pin advances to `184f288` for the category ranking report; `LedgerReadSnapshot` now carries categories and category groups.
 - Test coverage for the dashboard work: 5 runtime tests, 2 IPC tests, and 5 interface tests, plus a live WebView2 check of balances, monthly totals, day detail, month navigation, the expense and income rankings, the missing-rate state, and persistence after reload.
+- Phase 3.6 settings: the Settings screen now edits the ledger name and emoji, the reporting currency, and the ledger time zone. A time-zone change asks for confirmation before saving because it changes how entries are grouped into ledger days and months; stored instants are never rewritten.
+- Manual exchange rates: a rate is recorded per source currency and effective date, the date is interpreted in the ledger time zone, and a second rate for the same pair and day replaces the earlier revision. The list shows the revision source and can reveal replaced revisions. Recording a rate clears the missing-rate state on the dashboard and reports.
+- Keyboard shortcuts: `Alt+H` overview, `Alt+T` transactions, `Alt+R` reports, `Alt+S` settings, and `Alt+N` new transaction, ignored inside text fields and listed on the Settings screen.
+- `clients-runtime` settings service: the ledger profile, reporting currency and time zone, and manual rates composed from the approved core use cases, with exact quote formatting and ledger-local effective dates. Changes refresh the cached profile and the selector descriptor without reopening the ledger.
+- `clients-ipc` settings commands: `settings_load`, `settings_profile_update`, `settings_update`, and `exchange_rate_set`, with DTOs for the profile, settings, and exchange-rate revisions. The bindings were regenerated and the drift test covers them.
+- Test coverage for the settings work: 10 runtime tests, one ledger-service refresh test, 2 IPC tests, 7 interface tests, and 2 shortcut unit tests, plus a live WebView2 check of the profile, the currency and time zone, rate entry, recovery from the missing-rate state, shortcuts, and persistence after reload.
 
 ### Changed
 
-- Repository status is pre-alpha. Phase 3.5 is complete; settings, sync, the Android application, and the features beyond reports are not implemented yet.
+- Repository status is pre-alpha. Phase 3.6 is complete; sync, the Android application, packaging, and the features beyond settings and reports are not implemented yet.
 - The Rust workspace now builds the core persistence crate with vendored SQLCipher and OpenSSL, so cargo commands need the native Windows Perl and `nmake` environment.
 
 ### Security
 
 - The desktop application uses a strict content security policy, with a separate development policy for the Vite dev server, and its only capability is `core:default`: no shell, process, or file-system permissions. The Tauri `devtools` feature is not enabled.
 - Ledger keys are protected with user-scoped DPAPI bound to the ledger identity. The catalog holds descriptors and the active selection only; key files contain DPAPI blobs, never raw keys. Removing a ledger from the device leaves its files in place and never deletes financial data.
+- `cargo deny` records an ignore for RUSTSEC-2026-0620, a scalar-multiplication bug in `curve25519-dalek`'s AVX-512 backend. The workspace builds the default serial and AVX2 backends, and the advisory states that x25519 multiplication is unaffected; the ignore is removed once a fixed release is published.

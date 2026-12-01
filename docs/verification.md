@@ -429,3 +429,111 @@ clean data directory. The DevTools Protocol drove the interface:
 - **10,000-transaction performance:** the dashboard is not yet exercised at that
   scale; P3.8.
 - **Android:** unchanged from Phase 3.1.
+
+## Phase 3.6 settings and localization (2026-12-01)
+
+### Changes
+
+- The Settings screen edits the ledger profile (name and emoji), the reporting
+  currency, and the ledger time zone. A changed time zone is saved only after an
+  explicit confirmation dialog, because it changes how entries are grouped into
+  ledger days and months; stored instants are never rewritten.
+- Manual exchange rates are recorded per source currency and effective date. The
+  date is interpreted in the ledger time zone, a second manual rate for the same
+  pair and day replaces the earlier revision, and the list shows the revision
+  source with a toggle for replaced revisions.
+- Keyboard shortcuts navigate without the mouse: `Alt+H` overview, `Alt+T`
+  transactions, `Alt+R` reports, `Alt+S` settings, and `Alt+N` new transaction.
+  They are ignored while typing in a field and listed on the Settings screen.
+- `clients-runtime` gains a settings service (profile, settings, and rates)
+  composed from the existing core use cases, and `LedgerService::refresh_active`
+  re-reads the profile and settings after a change and keeps the catalog
+  descriptor name and emoji in step without reopening the ledger.
+- `clients-ipc` gains `settings_load`, `settings_profile_update`,
+  `settings_update`, and `exchange_rate_set`; the generated bindings were
+  regenerated and the drift test covers them.
+- No core change was needed: `UpdateLedgerProfileUseCase`,
+  `UpdateLedgerSettingsUseCase`, `SetManualExchangeRateUseCase`, and
+  `ListExchangeRatesUseCase` are part of the pinned revision `184f288`.
+- `cargo deny` now records RUSTSEC-2026-0620 (a scalar-multiplication bug in
+  `curve25519-dalek`'s AVX-512 backend) for both repositories. The workspace
+  builds the default serial and AVX2 backends and the advisory states that x25519
+  multiplication is unaffected; version 5.0.0 is the latest release, so the
+  ignore is removed once a fixed version ships.
+- Tests: 10 runtime settings tests, one ledger-service refresh test, 2 IPC
+  tests, 7 interface settings tests, and 5 shortcut unit tests.
+
+### Commands and results
+
+| Command                                                 | Result                                                                                                 |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `pnpm format`, `pnpm lint`                              | Clean; 0 problems.                                                                                     |
+| `pnpm typecheck`                                        | Clean for `@bluewhale/ipc` and `@bluewhale/ui`.                                                        |
+| `pnpm test`                                             | 16 files, 80 tests passed.                                                                             |
+| `pnpm --filter @bluewhale/ui build`                     | JS 707.09 kB (208.18 kB gzip), CSS 24.53 kB (5.26 kB gzip). Vite reports one chunk above 500 kB.       |
+| `cargo fmt --all --check`                               | Clean.                                                                                                 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Clean.                                                                                                 |
+| `cargo test --workspace`                                | 72 tests passed: 14 IPC, 3 platform, and 55 runtime, including 10 settings tests and the refresh test. |
+| `cargo deny check`                                      | advisories, bans, licenses, and sources ok after recording the RUSTSEC-2026-0620 ignore.               |
+| `pnpm --filter @bluewhale/desktop build:debug`          | Built `target/debug/bluewhale-desktop.exe` in 36.03 s.                                                 |
+| Core `cargo deny check`                                 | advisories, bans, licenses, and sources ok with the same recorded ignore.                              |
+
+### Live settings check
+
+The debug build was started with
+`BLUEWHALE_DATA_DIR=D:\dev\scratch\bw-p36b-20261201\data`,
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9417`, and a
+clean data directory. The DevTools Protocol drove the interface:
+
+1. Setup creates `Household` (CNY, `Asia/Shanghai`).
+2. A `Dollar wallet` account with a `25.00` USD opening balance makes the
+   dashboard report the missing USD to CNY rate.
+3. Settings renames the ledger to `Home` with the 🏠 emoji and saves; the shell's
+   ledger switcher shows `Home` and no longer shows `Household`.
+4. Selecting `Europe/Berlin` and saving opens the confirmation dialog; the time
+   zone changes only after `Change time zone`, and the saved value is
+   `Europe/Berlin`.
+5. A manual rate of `7.245` from USD with the default effective date
+   `2026-12-01` (today in the ledger zone) is saved and listed with the quote
+   `7.245`.
+6. The dashboard no longer shows the missing-rate notice and reports a net
+   balance of `181.13` CNY (25.00 × 7.245 = 181.125, ties away from zero).
+7. `Alt+R`, `Alt+S`, `Alt+T`, and `Alt+N` navigate to reports, settings,
+   transactions, and the new-transaction screen.
+8. Switching to Simplified Chinese shows `账本资料`, `手工汇率`, and `键盘快捷键`
+   on the Settings screen; switching back restores English.
+9. Reloading the window keeps the name `Home`, the rate `7.245`, and the time
+   zone `Europe/Berlin`.
+10. `catalog.json` records the ledger as `Home` with 🏠, the key file is a
+    262-byte DPAPI blob, and the database files are the encrypted SQLCipher
+    store.
+
+### Observations
+
+- Renaming a ledger updates three places: the database profile, the in-memory
+  snapshot the shell reads, and the catalog descriptor the selector reads. The
+  live check confirmed all three, including the catalog file after a reload.
+- The confirmation dialog is the only path that sends
+  `confirmTimeZoneChange: true`; cancelling leaves the stored zone unchanged.
+  The live run exercised the confirming path, and an interface test covers the
+  cancel path.
+- Recording a rate clears the missing-rate state without any dashboard reload
+  action from the user: the settings mutation invalidates the dashboard and
+  report queries.
+- Quote text is rendered from the stored exact ratio, so `7.2450` is listed as
+  `7.245` and the decimal never passes through floating point.
+
+### Not verified in this environment
+
+- **Sync settings:** sync does not exist in the client yet, and Phase 3 forbids
+  placeholder controls, so sync settings move to P3.7 with the sync screens.
+- **GitHub Actions:** the results of the push that carries this phase are not
+  part of this record until the workflows finish.
+- **Accessibility audit:** keys, focus order, dialog focus trapping, and labels
+  were exercised by hand and asserted in tests, but no NVDA or axe run was made.
+  A full audit and Chinese IME checks belong to P3.8.
+- **Reporting-currency change with foreign balances:** covered by runtime tests;
+  the live check changed the time zone and recorded rates, not the reporting
+  currency.
+- **Release bundles, 10,000-transaction performance, and Android:** unchanged
+  from Phase 3.5.

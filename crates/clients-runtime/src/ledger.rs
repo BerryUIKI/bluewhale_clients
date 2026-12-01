@@ -271,6 +271,47 @@ impl LedgerService {
         }
     }
 
+    /// Re-reads the profile and settings of the open ledger.
+    ///
+    /// The profile and settings are cached in memory when the ledger opens, and
+    /// the catalog holds the ledger name and emoji for the selector. Call this
+    /// after a settings mutation so the shell and selector show the new values
+    /// without reopening the ledger. Nothing changes when no ledger is open.
+    ///
+    /// # Errors
+    ///
+    /// Returns a store error when the snapshot cannot be read and a catalog
+    /// error when the updated descriptor cannot be saved.
+    pub fn refresh_active(&mut self) -> Result<(), LedgerError> {
+        let Some(open) = self.active.as_ref() else {
+            return Ok(());
+        };
+        let profile = open.ledger.profile()?.ok_or(LedgerError::NotInitialized)?;
+        let settings = open.ledger.settings()?.ok_or(LedgerError::NotInitialized)?;
+        let id = open.descriptor.id.clone();
+        let name = profile.name().to_string();
+        let emoji = profile.emoji().to_string();
+        let descriptor_stale = self.catalog.ledgers.iter().any(|descriptor| {
+            descriptor.id == id && (descriptor.name != name || descriptor.emoji != emoji)
+        });
+        if descriptor_stale {
+            let mut next = self.catalog.clone();
+            if let Some(descriptor) = next.ledgers.iter_mut().find(|entry| entry.id == id) {
+                descriptor.name.clone_from(&name);
+                descriptor.emoji.clone_from(&emoji);
+            }
+            self.store.save(&next)?;
+            self.catalog = next;
+        }
+        if let Some(open) = self.active.as_mut() {
+            open.profile = profile;
+            open.settings = settings;
+            open.descriptor.name = name;
+            open.descriptor.emoji = emoji;
+        }
+        Ok(())
+    }
+
     /// Creates a ledger, initializes its database, and selects it.
     ///
     /// # Errors
@@ -917,5 +958,46 @@ mod tests {
             LedgerStatus::Unavailable(LedgerUnavailable::MissingDatabase)
         );
         assert!(service.active_profile().is_none());
+    }
+
+    #[test]
+    fn refreshing_after_a_settings_change_updates_the_snapshot_and_catalog() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut ledger_service = service(&directory);
+        ledger_service.create(request("Household")).unwrap();
+
+        let updated = ledger_service
+            .with_active_database(crate::error::SettingsError::NoActiveLedger, |database| {
+                crate::settings::update_profile(
+                    database,
+                    crate::settings::UpdateProfileInput {
+                        name: "Home".to_string(),
+                        emoji: "🏠".to_string(),
+                    },
+                )
+            })
+            .unwrap();
+        assert_eq!(updated.name, "Home");
+
+        // The cached snapshot still reports the previous values until it is
+        // refreshed, and the selector reads the catalog descriptor.
+        assert_eq!(
+            ledger_service.active_profile().unwrap().name,
+            "Household".to_string()
+        );
+
+        ledger_service.refresh_active().unwrap();
+
+        let profile = ledger_service.active_profile().unwrap();
+        assert_eq!(profile.name, "Home");
+        assert_eq!(profile.emoji, "🏠");
+        let listed = ledger_service.list().unwrap();
+        assert_eq!(listed.ledgers[0].name, "Home");
+        assert_eq!(listed.ledgers[0].emoji, "🏠");
+
+        // The catalog keeps the new descriptor across a restart.
+        let reopened = service(&directory);
+        assert_eq!(reopened.active_profile().unwrap().name, "Home");
+        assert_eq!(reopened.list().unwrap().ledgers[0].emoji, "🏠");
     }
 }

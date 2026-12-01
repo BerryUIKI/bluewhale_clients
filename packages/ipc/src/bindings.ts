@@ -229,6 +229,43 @@ export const commands = {
 	 *  exchange rate is returned in the report payload, not as an error.
 	 */
 	reportCategoryRanking: (request: CategoryRankingRequestDto_Deserialize, options?: InvokeOptions) => typedError<CategoryRankingDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("report_category_ranking", { request }, options)),
+	/**
+	 *  Returns the profile, reporting currency, time zone, and exchange rates of
+	 *  the open ledger.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when no ledger is open or a read fails.
+	 */
+	settingsLoad: (options?: InvokeOptions) => typedError<LedgerSettingsDto, CommandError_Serialize>(__TAURI_INVOKE("settings_load", undefined, options)),
+	/**
+	 *  Renames the open ledger.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] for an invalid name or emoji, or when no ledger is
+	 *  open.
+	 */
+	settingsProfileUpdate: (request: LedgerProfileUpdateRequestDto, options?: InvokeOptions) => typedError<LedgerProfileDto, CommandError_Serialize>(__TAURI_INVOKE("settings_profile_update", { request }, options)),
+	/**
+	 *  Changes the reporting currency and, with explicit confirmation, the ledger
+	 *  time zone.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] for an unsupported currency or zone, an unconfirmed
+	 *  time-zone change, or when no ledger is open.
+	 */
+	settingsUpdate: (request: LedgerSettingsUpdateRequestDto_Deserialize, options?: InvokeOptions) => typedError<LedgerSettingsEntryDto, CommandError_Serialize>(__TAURI_INVOKE("settings_update", { request }, options)),
+	/**
+	 *  Records a manual exchange rate to the reporting currency.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] for an unknown or identical currency, a malformed
+	 *  quote or date, or when no ledger is open.
+	 */
+	exchangeRateSet: (request: ExchangeRateSetRequestDto, options?: InvokeOptions) => typedError<ExchangeRateDto, CommandError_Serialize>(__TAURI_INVOKE("exchange_rate_set", { request }, options)),
 };
 
 /* Types */
@@ -895,6 +932,39 @@ export type ErrorCode =
 /**  The desktop runtime or a required service is unavailable. */
 "unavailable";
 
+/**  One exchange-rate revision. */
+export type ExchangeRateDto = {
+	/**  The source currency code. */
+	sourceCurrency: string,
+	/**  The reporting currency code. */
+	reportingCurrency: string,
+	/**  One source unit in the reporting currency, as an exact decimal string. */
+	quoteText: string,
+	/**  The ledger-local effective date, `YYYY-MM-DD`. */
+	effectiveOn: string,
+	/**  The revision source. */
+	source: ExchangeRateSourceDto,
+	/**  Whether a newer revision for the same day replaced this one. */
+	isSuperseded: boolean,
+};
+
+/**  The request to record a manual rate. */
+export type ExchangeRateSetRequestDto = {
+	/**  The source currency code. */
+	sourceCurrency: string,
+	/**  One source unit in the reporting currency, as a positive decimal string. */
+	quoteText: string,
+	/**  The ledger-local effective date, `YYYY-MM-DD`. */
+	effectiveOn: string,
+};
+
+/**  Where an exchange-rate revision came from. */
+export type ExchangeRateSourceDto = 
+/**  Entered by the user. */
+"manual" | 
+/**  Imported from the European Central Bank reference table. */
+"european_central_bank";
+
 /**  The selector data. */
 export type LedgerListDto = LedgerListDto_Serialize | LedgerListDto_Deserialize;
 
@@ -912,6 +982,69 @@ export type LedgerListDto_Serialize = {
 	activeLedgerId: string | null,
 	/**  The ledgers in creation order. */
 	ledgers: LedgerSummaryDto_Serialize[],
+};
+
+/**  The ledger name and emoji. */
+export type LedgerProfileDto = {
+	/**  The ledger name. */
+	name: string,
+	/**  The ledger emoji. */
+	emoji: string,
+};
+
+/**  The request to rename the ledger. */
+export type LedgerProfileUpdateRequestDto = {
+	/**  The new name. */
+	name: string,
+	/**  The new emoji. */
+	emoji: string,
+};
+
+/**  The profile, settings, and exchange rates of the open ledger. */
+export type LedgerSettingsDto = {
+	/**  The ledger name. */
+	ledgerName: string,
+	/**  The ledger emoji. */
+	ledgerEmoji: string,
+	/**  The reporting currency code. */
+	reportingCurrency: string,
+	/**  The IANA ledger time-zone identifier. */
+	timeZoneIdentifier: string,
+	/**  Currencies used by the ledger's accounts, sorted and deduplicated. */
+	accountCurrencies: string[],
+	/**  Every exchange-rate revision, newest effective date first. */
+	exchangeRates: ExchangeRateDto[],
+};
+
+/**  The reporting currency and ledger time zone after an update. */
+export type LedgerSettingsEntryDto = {
+	/**  The reporting currency code. */
+	reportingCurrency: string,
+	/**  The IANA ledger time-zone identifier. */
+	timeZoneIdentifier: string,
+};
+
+/**  The request to change the reporting currency or the ledger time zone. */
+export type LedgerSettingsUpdateRequestDto = LedgerSettingsUpdateRequestDto_Serialize | LedgerSettingsUpdateRequestDto_Deserialize;
+
+/**  The request to change the reporting currency or the ledger time zone. */
+export type LedgerSettingsUpdateRequestDto_Deserialize = {
+	/**  The reporting currency code. */
+	currencyCode: string,
+	/**  The IANA ledger time-zone identifier. */
+	timeZoneIdentifier: string,
+	/**  Confirms a changed time zone. */
+	confirmTimeZoneChange?: boolean,
+};
+
+/**  The request to change the reporting currency or the ledger time zone. */
+export type LedgerSettingsUpdateRequestDto_Serialize = {
+	/**  The reporting currency code. */
+	currencyCode: string,
+	/**  The IANA ledger time-zone identifier. */
+	timeZoneIdentifier: string,
+	/**  Confirms a changed time zone. */
+	confirmTimeZoneChange: boolean,
 };
 
 /**  Whether a ledger store is usable. */

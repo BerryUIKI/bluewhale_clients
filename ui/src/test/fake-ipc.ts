@@ -22,7 +22,10 @@ import type {
   CategoryRankingRequestDto,
   DashboardDto,
   DashboardRequestDto,
+  ExchangeRateDto,
+  ExchangeRateSetRequestDto,
   LedgerListDto,
+  LedgerSettingsDto,
   LedgerStatusDto,
   LedgerSummaryDto,
   LedgerUnavailableDto,
@@ -59,6 +62,10 @@ export interface FakeState {
   lastDashboardMonth: string | null;
   lastRankingMonth: string | null;
   lastRankingKind: string | null;
+  settings: LedgerSettingsDto | null;
+  settingsError: Error | null;
+  lastTimeZoneConfirmed: boolean | null;
+  lastRateRequest: ExchangeRateSetRequestDto | null;
 }
 
 export interface FakeIpc {
@@ -162,6 +169,33 @@ export function categoryRankingData(
   };
 }
 
+/** Builds ledger settings with defaults for tests. */
+export function ledgerSettingsData(overrides: Partial<LedgerSettingsDto> = {}): LedgerSettingsDto {
+  return {
+    ledgerName: "Household",
+    ledgerEmoji: "🐳",
+    reportingCurrency: "CNY",
+    timeZoneIdentifier: "Asia/Shanghai",
+    accountCurrencies: ["CNY"],
+    exchangeRates: [],
+    ...overrides,
+  };
+}
+
+/** Builds an exchange-rate revision for tests. */
+export function exchangeRateData(
+  overrides: Partial<ExchangeRateDto> & { sourceCurrency: string },
+): ExchangeRateDto {
+  return {
+    reportingCurrency: "CNY",
+    quoteText: "7.2",
+    effectiveOn: "2026-11-27",
+    source: "manual",
+    isSuperseded: false,
+    ...overrides,
+  };
+}
+
 /** An in-memory IPC client for the interface tests. */
 export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
   const state: FakeState = {
@@ -181,6 +215,10 @@ export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
     lastDashboardMonth: null,
     lastRankingMonth: null,
     lastRankingKind: null,
+    settings: null,
+    settingsError: null,
+    lastTimeZoneConfirmed: null,
+    lastRateRequest: null,
     ...initial,
   };
 
@@ -679,6 +717,86 @@ export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
         state.categoryRanking ??
         categoryRankingData({ month: request.month || "2026-11", kind: request.kind })
       );
+    },
+    settingsLoad: async () => {
+      if (state.settingsError) {
+        throw state.settingsError;
+      }
+      requireLedger();
+      if (state.settings === null) {
+        state.settings = ledgerSettingsData();
+      }
+      return {
+        ...state.settings,
+        accountCurrencies: [...state.settings.accountCurrencies],
+        exchangeRates: state.settings.exchangeRates.map((rate) => ({ ...rate })),
+      };
+    },
+    settingsProfileUpdate: async (request) => {
+      if (state.settingsError) {
+        throw state.settingsError;
+      }
+      requireLedger();
+      state.settings = {
+        ...(state.settings ?? ledgerSettingsData()),
+        ledgerName: request.name,
+        ledgerEmoji: request.emoji,
+      };
+      if (state.profile) {
+        state.profile = { ...state.profile, name: request.name, emoji: request.emoji };
+      }
+      return { name: request.name, emoji: request.emoji };
+    },
+    settingsUpdate: async (request) => {
+      if (state.settingsError) {
+        throw state.settingsError;
+      }
+      requireLedger();
+      state.lastTimeZoneConfirmed = request.confirmTimeZoneChange ?? false;
+      state.settings = {
+        ...(state.settings ?? ledgerSettingsData()),
+        reportingCurrency: request.currencyCode,
+        timeZoneIdentifier: request.timeZoneIdentifier,
+      };
+      if (state.profile) {
+        state.profile = {
+          ...state.profile,
+          currencyCode: request.currencyCode,
+          timeZoneIdentifier: request.timeZoneIdentifier,
+        };
+      }
+      return {
+        reportingCurrency: request.currencyCode,
+        timeZoneIdentifier: request.timeZoneIdentifier,
+      };
+    },
+    exchangeRateSet: async (request) => {
+      if (state.settingsError) {
+        throw state.settingsError;
+      }
+      requireLedger();
+      state.lastRateRequest = request;
+      const current = state.settings ?? ledgerSettingsData();
+      const reportingCurrency = current.reportingCurrency;
+      const replaced = current.exchangeRates.map((rate) =>
+        rate.sourceCurrency === request.sourceCurrency &&
+        rate.effectiveOn === request.effectiveOn &&
+        rate.reportingCurrency === reportingCurrency &&
+        rate.source === "manual" &&
+        !rate.isSuperseded
+          ? { ...rate, isSuperseded: true }
+          : rate,
+      );
+      const rate: ExchangeRateDto = {
+        sourceCurrency: request.sourceCurrency,
+        reportingCurrency,
+        quoteText: request.quoteText,
+        effectiveOn: request.effectiveOn,
+        source: "manual",
+        isSuperseded: false,
+      };
+      state.settings = { ...current, exchangeRates: [rate, ...replaced] };
+      return rate;
     },
   };
 

@@ -66,6 +66,16 @@ const KNOWN_MESSAGE_KEYS: ReadonlySet<string> = new Set([
   "errors.dashboard_not_initialized",
   "errors.dashboard_month",
   "errors.dashboard_internal",
+  "errors.settings_no_ledger",
+  "errors.settings_not_initialized",
+  "errors.settings_name",
+  "errors.settings_emoji",
+  "errors.settings_currency",
+  "errors.settings_time_zone",
+  "errors.settings_time_zone_unconfirmed",
+  "errors.settings_quote",
+  "errors.settings_effective_date",
+  "errors.settings_internal",
 ]);
 
 /**

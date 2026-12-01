@@ -22,7 +22,14 @@ import type {
   CreateLedgerRequestDto,
   DashboardDto,
   DashboardRequestDto,
+  ExchangeRateDto,
+  ExchangeRateSetRequestDto,
   LedgerListDto,
+  LedgerProfileDto,
+  LedgerProfileUpdateRequestDto,
+  LedgerSettingsDto,
+  LedgerSettingsEntryDto,
+  LedgerSettingsUpdateRequestDto,
   LedgerSummaryDto,
   MasterDataDto,
   RemovedLedgerDto,
@@ -92,6 +99,14 @@ export interface IpcClient {
   dashboardLoad(request: DashboardRequestDto): Promise<DashboardDto>;
   /** Loads the category ranking for a ledger month and kind. */
   reportCategoryRanking(request: CategoryRankingRequestDto): Promise<CategoryRankingDto>;
+  /** Returns the profile, settings, and exchange rates of the open ledger. */
+  settingsLoad(): Promise<LedgerSettingsDto>;
+  /** Renames the open ledger. */
+  settingsProfileUpdate(request: LedgerProfileUpdateRequestDto): Promise<LedgerProfileDto>;
+  /** Changes the reporting currency and, with confirmation, the time zone. */
+  settingsUpdate(request: LedgerSettingsUpdateRequestDto): Promise<LedgerSettingsEntryDto>;
+  /** Records a manual exchange rate to the reporting currency. */
+  exchangeRateSet(request: ExchangeRateSetRequestDto): Promise<ExchangeRateDto>;
 }
 
 /** The injection point for the IPC client. */

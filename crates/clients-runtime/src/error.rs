@@ -302,3 +302,65 @@ impl From<core_domain::RepositoryError> for DashboardError {
         Self::Internal
     }
 }
+
+/// A failure from a ledger settings operation.
+///
+/// The variants are stable reasons; the IPC layer maps each to an error code
+/// and a message key. None of them carry financial data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsError {
+    /// No ledger is open, so there is no database to read or write.
+    NoActiveLedger,
+    /// The ledger database has not been initialized.
+    NotInitialized,
+    /// The ledger name is empty, too long, or otherwise invalid.
+    InvalidName,
+    /// The emoji is not exactly one emoji.
+    InvalidEmoji,
+    /// The currency is unknown, or the source of a rate equals the reporting
+    /// currency.
+    InvalidCurrency,
+    /// The time zone is not a known IANA identifier.
+    InvalidTimeZone,
+    /// A time-zone change was not explicitly confirmed.
+    TimeZoneChangeNotConfirmed,
+    /// The exchange-rate quote is not a positive decimal.
+    InvalidQuote,
+    /// The effective date is not a valid `YYYY-MM-DD` value.
+    InvalidEffectiveDate,
+    /// An unexpected local failure occurred.
+    Internal,
+}
+
+impl SettingsError {
+    /// Returns the stable message key the interface localizes.
+    #[must_use]
+    pub const fn message_key(&self) -> &'static str {
+        match self {
+            Self::NoActiveLedger => "errors.settings_no_ledger",
+            Self::NotInitialized => "errors.settings_not_initialized",
+            Self::InvalidName => "errors.settings_name",
+            Self::InvalidEmoji => "errors.settings_emoji",
+            Self::InvalidCurrency => "errors.settings_currency",
+            Self::InvalidTimeZone => "errors.settings_time_zone",
+            Self::TimeZoneChangeNotConfirmed => "errors.settings_time_zone_unconfirmed",
+            Self::InvalidQuote => "errors.settings_quote",
+            Self::InvalidEffectiveDate => "errors.settings_effective_date",
+            Self::Internal => "errors.settings_internal",
+        }
+    }
+}
+
+impl fmt::Display for SettingsError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.message_key())
+    }
+}
+
+impl std::error::Error for SettingsError {}
+
+impl From<core_domain::RepositoryError> for SettingsError {
+    fn from(_: core_domain::RepositoryError) -> Self {
+        Self::Internal
+    }
+}

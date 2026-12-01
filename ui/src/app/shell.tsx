@@ -2,10 +2,12 @@ import { useTranslation } from "react-i18next";
 import { NavLink, Outlet } from "react-router-dom";
 import { BrandMark } from "../components/brand-mark";
 import { LedgerSwitcher } from "../features/ledgers/ledger-switcher";
+import { useGlobalShortcuts } from "../lib/shortcuts";
 
 /** The application frame: navigation, ledger switcher, and the routed page. */
 export function AppShell() {
   const { t } = useTranslation();
+  useGlobalShortcuts();
 
   return (
     <div className="min-h-screen">

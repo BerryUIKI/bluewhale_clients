@@ -26,7 +26,14 @@ import type {
   CategoryRankingDto,
   CategoryRankingRequestDto,
   ErrorCode,
+  ExchangeRateDto,
+  ExchangeRateSetRequestDto,
   LedgerListDto,
+  LedgerProfileDto,
+  LedgerProfileUpdateRequestDto,
+  LedgerSettingsDto,
+  LedgerSettingsEntryDto,
+  LedgerSettingsUpdateRequestDto,
   LedgerSummaryDto,
   MasterDataDto,
   RemovedLedgerDto,
@@ -74,7 +81,15 @@ export type {
   MoneyDto,
   MissingRateDto,
   ErrorCode,
+  ExchangeRateDto,
+  ExchangeRateSetRequestDto,
+  ExchangeRateSourceDto,
   LedgerListDto,
+  LedgerProfileDto,
+  LedgerProfileUpdateRequestDto,
+  LedgerSettingsDto,
+  LedgerSettingsEntryDto,
+  LedgerSettingsUpdateRequestDto,
   LedgerStatusDto,
   LedgerSummaryDto,
   LedgerUnavailableDto,
@@ -295,4 +310,28 @@ export function reportCategoryRanking(
   request: CategoryRankingRequestDto,
 ): Promise<CategoryRankingDto> {
   return call(() => commands.reportCategoryRanking(request));
+}
+
+/** Returns the profile, settings, and exchange rates of the open ledger. */
+export function settingsLoad(): Promise<LedgerSettingsDto> {
+  return call(() => commands.settingsLoad());
+}
+
+/** Renames the open ledger. */
+export function settingsProfileUpdate(
+  request: LedgerProfileUpdateRequestDto,
+): Promise<LedgerProfileDto> {
+  return call(() => commands.settingsProfileUpdate(request));
+}
+
+/** Changes the reporting currency and, with confirmation, the time zone. */
+export function settingsUpdate(
+  request: LedgerSettingsUpdateRequestDto,
+): Promise<LedgerSettingsEntryDto> {
+  return call(() => commands.settingsUpdate(request));
+}
+
+/** Records a manual exchange rate to the reporting currency. */
+export function exchangeRateSet(request: ExchangeRateSetRequestDto): Promise<ExchangeRateDto> {
+  return call(() => commands.exchangeRateSet(request));
 }

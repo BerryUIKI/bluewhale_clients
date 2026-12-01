@@ -4,16 +4,50 @@ import { errorMessageKey } from "../../lib/errors";
 import { useIpc } from "../../lib/ipc-context";
 import { usePreferences } from "../../lib/preferences-context";
 import type { Language, Theme } from "../../lib/preferences";
+import { useSettings } from "../../lib/settings-queries";
+import { ExchangeRateSection } from "./exchange-rate-section";
+import { LedgerCurrencySection } from "./ledger-currency-section";
+import { LedgerProfileSection } from "./ledger-profile-section";
+import { ShortcutsSection } from "./shortcuts-section";
 
 export function SettingsPage() {
   const { t } = useTranslation();
   const ipc = useIpc();
   const { preferences, setPreferences } = usePreferences();
   const about = useQuery({ queryKey: ["app", "info"], queryFn: () => ipc.appInfo() });
+  const settings = useSettings();
 
   return (
     <section className="mx-auto max-w-3xl space-y-8">
-      <h1 className="text-2xl font-semibold tracking-tight">{t("settings.title")}</h1>
+      <header className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">{t("settings.title")}</h1>
+        <p className="text-muted">{t("settings.subtitle")}</p>
+      </header>
+
+      {settings.isPending ? (
+        <p className="text-sm text-muted" role="status">
+          {t("settings.loading")}
+        </p>
+      ) : null}
+      {settings.isError ? (
+        <div role="alert" className="rounded-md border border-danger/40 bg-danger/10 p-3 text-sm">
+          <p className="font-medium text-danger">{t(errorMessageKey(settings.error))}</p>
+          <button
+            type="button"
+            className="button button-secondary mt-3"
+            onClick={() => void settings.refetch()}
+          >
+            {t("settings.retry")}
+          </button>
+        </div>
+      ) : null}
+      {settings.data ? (
+        <>
+          <LedgerProfileSection settings={settings.data} />
+          <LedgerCurrencySection settings={settings.data} />
+          <ExchangeRateSection settings={settings.data} />
+        </>
+      ) : null}
 
       <fieldset className="rounded-lg border border-line bg-surface p-6">
         <legend className="px-1 text-base font-semibold">{t("settings.language")}</legend>
@@ -63,6 +97,8 @@ export function SettingsPage() {
           />
         </div>
       </fieldset>
+
+      <ShortcutsSection />
 
       <section
         aria-labelledby="about-heading"

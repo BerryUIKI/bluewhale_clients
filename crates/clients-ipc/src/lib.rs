@@ -11,13 +11,15 @@ pub mod dashboard;
 mod error;
 pub mod ledger;
 pub mod master_data;
+pub mod settings;
 pub mod transactions;
 
 pub use commands::{
     account_create, account_group_create, account_group_update, account_update, app_info,
     category_create, category_group_create, category_group_update, category_update,
-    counterparty_create, counterparty_update, dashboard_load, ledger_active_profile, ledger_create,
-    ledger_list, ledger_remove, ledger_switch, master_data, report_category_ranking, tag_create,
+    counterparty_create, counterparty_update, dashboard_load, exchange_rate_set,
+    ledger_active_profile, ledger_create, ledger_list, ledger_remove, ledger_switch, master_data,
+    report_category_ranking, settings_load, settings_profile_update, settings_update, tag_create,
     tag_update, transaction_create, transaction_delete, transaction_get, transaction_list,
     transaction_restore, transaction_update,
 };
@@ -37,6 +39,11 @@ pub use master_data::{
     CategoryKindDto, CategoryUpdateRequestDto, CounterpartyCreateRequestDto, CounterpartyDto,
     CounterpartyKindDto, CounterpartyUpdateRequestDto, MasterDataDto, TagCreateRequestDto, TagDto,
     TagUpdateRequestDto,
+};
+pub use settings::{
+    ExchangeRateDto, ExchangeRateSetRequestDto, ExchangeRateSourceDto, LedgerProfileDto,
+    LedgerProfileUpdateRequestDto, LedgerSettingsDto, LedgerSettingsEntryDto,
+    LedgerSettingsUpdateRequestDto,
 };
 pub use transactions::{
     TransactionCreateRequestDto, TransactionDirectionDto, TransactionDto, TransactionKindDto,
@@ -102,6 +109,10 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::transaction_restore,
             commands::dashboard_load,
             commands::report_category_ranking,
+            commands::settings_load,
+            commands::settings_profile_update,
+            commands::settings_update,
+            commands::exchange_rate_set,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

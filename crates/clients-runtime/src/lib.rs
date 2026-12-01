@@ -11,11 +11,12 @@ pub mod dashboard;
 pub mod error;
 pub mod ledger;
 pub mod master_data;
+pub mod settings;
 pub mod transactions;
 
 pub use catalog::{CatalogStore, LedgerCatalog, LedgerDescriptor};
 pub use clock::{SystemClock, Uuidv7Source};
-pub use error::{DashboardError, LedgerError, MasterDataError, TransactionError};
+pub use error::{DashboardError, LedgerError, MasterDataError, SettingsError, TransactionError};
 pub use ledger::{
     ActiveLedgerProfile, CreateLedgerRequest, DefaultContent, LedgerList, LedgerService,
     LedgerStatus, LedgerSummary, LedgerUnavailable, RemovedLedger,
@@ -26,6 +27,10 @@ pub use master_data::{
     CreateCounterpartyInput, CreateTagInput, MasterData, MasterDataStore, TagEntry,
     UpdateAccountGroupInput, UpdateAccountInput, UpdateCategoryGroupInput, UpdateCategoryInput,
     UpdateCounterpartyInput, UpdateTagInput,
+};
+pub use settings::{
+    ExchangeRateEntry, ExchangeRateOrigin, ProfileEntry, SetManualRateInput, SettingsData,
+    SettingsEntry, SettingsStore, UpdateProfileInput, UpdateSettingsInput,
 };
 
 /// Build and platform information the application shell displays.

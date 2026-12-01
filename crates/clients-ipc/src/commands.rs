@@ -5,7 +5,8 @@ use tauri::{AppHandle, State};
 
 use clients_runtime::transactions as transaction_service;
 use clients_runtime::{
-    DashboardError, MasterDataError, TransactionError, dashboard as dashboard_service, master_data,
+    DashboardError, MasterDataError, SettingsError, TransactionError,
+    dashboard as dashboard_service, master_data, settings as settings_service,
 };
 
 use crate::dashboard::{
@@ -23,6 +24,10 @@ use crate::master_data::{
     CategoryUpdateRequestDto, CounterpartyCreateRequestDto, CounterpartyDto,
     CounterpartyUpdateRequestDto, MasterDataDto, TagCreateRequestDto, TagDto, TagUpdateRequestDto,
     map_master_data_error,
+};
+use crate::settings::{
+    ExchangeRateDto, ExchangeRateSetRequestDto, LedgerProfileDto, LedgerProfileUpdateRequestDto,
+    LedgerSettingsDto, LedgerSettingsEntryDto, LedgerSettingsUpdateRequestDto, map_settings_error,
 };
 use crate::transactions::{
     TransactionCreateRequestDto, TransactionDto, TransactionListDto, TransactionQueryRequestDto,
@@ -556,4 +561,108 @@ pub fn report_category_ranking(
         })
         .map(CategoryRankingDto::from)
         .map_err(map_dashboard_error)
+}
+
+/// Returns the profile, reporting currency, time zone, and exchange rates of
+/// the open ledger.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when no ledger is open or a read fails.
+#[tauri::command]
+#[specta::specta]
+pub fn settings_load(state: State<'_, AppState>) -> Result<LedgerSettingsDto, CommandError> {
+    let service = state.lock()?;
+    service
+        .with_active_database(SettingsError::NoActiveLedger, |database| {
+            settings_service::load(database)
+        })
+        .map(LedgerSettingsDto::from)
+        .map_err(map_settings_error)
+}
+
+/// Renames the open ledger.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for an invalid name or emoji, or when no ledger is
+/// open.
+#[tauri::command]
+#[specta::specta]
+pub fn settings_profile_update(
+    state: State<'_, AppState>,
+    request: LedgerProfileUpdateRequestDto,
+) -> Result<LedgerProfileDto, CommandError> {
+    let mut service = state.lock()?;
+    let entry = service
+        .with_active_database(SettingsError::NoActiveLedger, |database| {
+            settings_service::update_profile(
+                database,
+                clients_runtime::UpdateProfileInput {
+                    name: request.name,
+                    emoji: request.emoji,
+                },
+            )
+        })
+        .map_err(map_settings_error)?;
+    service.refresh_active().map_err(map_ledger_error)?;
+    Ok(LedgerProfileDto::from(entry))
+}
+
+/// Changes the reporting currency and, with explicit confirmation, the ledger
+/// time zone.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for an unsupported currency or zone, an unconfirmed
+/// time-zone change, or when no ledger is open.
+#[tauri::command]
+#[specta::specta]
+pub fn settings_update(
+    state: State<'_, AppState>,
+    request: LedgerSettingsUpdateRequestDto,
+) -> Result<LedgerSettingsEntryDto, CommandError> {
+    let mut service = state.lock()?;
+    let entry = service
+        .with_active_database(SettingsError::NoActiveLedger, |database| {
+            settings_service::update_settings(
+                database,
+                clients_runtime::UpdateSettingsInput {
+                    currency_code: request.currency_code,
+                    time_zone_identifier: request.time_zone_identifier,
+                    confirm_time_zone_change: request.confirm_time_zone_change,
+                },
+            )
+        })
+        .map_err(map_settings_error)?;
+    service.refresh_active().map_err(map_ledger_error)?;
+    Ok(LedgerSettingsEntryDto::from(entry))
+}
+
+/// Records a manual exchange rate to the reporting currency.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for an unknown or identical currency, a malformed
+/// quote or date, or when no ledger is open.
+#[tauri::command]
+#[specta::specta]
+pub fn exchange_rate_set(
+    state: State<'_, AppState>,
+    request: ExchangeRateSetRequestDto,
+) -> Result<ExchangeRateDto, CommandError> {
+    let service = state.lock()?;
+    service
+        .with_active_database(SettingsError::NoActiveLedger, |database| {
+            settings_service::set_manual_rate(
+                database,
+                clients_runtime::SetManualRateInput {
+                    source_currency: request.source_currency,
+                    quote_text: request.quote_text,
+                    effective_on: request.effective_on,
+                },
+            )
+        })
+        .map(ExchangeRateDto::from)
+        .map_err(map_settings_error)
 }

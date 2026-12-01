@@ -22,6 +22,11 @@ export function ledgerMonth(timeZone: string): string {
   return ledgerNowLocal(timeZone).slice(0, 7);
 }
 
+/** Returns the current ledger-local date as `YYYY-MM-DD`. */
+export function ledgerToday(timeZone: string): string {
+  return ledgerNowLocal(timeZone).slice(0, 10);
+}
+
 /** Moves a `YYYY-MM` month by a number of months. */
 export function shiftMonth(month: string, delta: number): string {
   const [year, monthNumber] = month.split("-").map(Number);
