@@ -1,5 +1,5 @@
 // Shared helpers for the desktop end-to-end checks.
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -101,12 +101,39 @@ ${app?.log()?.slice(-4000) ?? ""}`,
     attempts += 1;
     if (attempts % 10 === 0) {
       console.log(`e2e: still waiting for the DevTools endpoint (${lastError})`);
+      probeProcesses();
     }
   }
   throw new Error(
     `could not connect to the application: ${lastError}
 ${app?.log()?.slice(-4000) ?? ""}`,
   );
+}
+
+/** Logs the application's window and WebView2 state while it is starting. */
+function probeProcesses() {
+  if (process.platform !== "win32") {
+    return;
+  }
+  try {
+    const output = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-Command",
+        "$app = Get-Process bluewhale-desktop -ErrorAction SilentlyContinue; " +
+          "if ($app) { $app | Select-Object Id, Responding, MainWindowTitle | Format-Table -AutoSize | Out-String } " +
+          "else { 'no bluewhale-desktop process' }; " +
+          "$webview = @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue); " +
+          "Write-Output ('msedgewebview2 processes: ' + $webview.Count)",
+      ],
+      { encoding: "utf8", timeout: 20_000 },
+    );
+    console.log(`e2e: process probe
+${output.trim()}`);
+  } catch (error) {
+    console.log(`e2e: process probe failed: ${error}`);
+  }
 }
 
 /** Stops the application and its WebView2 children. */
