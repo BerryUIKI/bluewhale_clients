@@ -465,18 +465,20 @@ clean data directory. The DevTools Protocol drove the interface:
 
 ### Commands and results
 
-| Command                                                 | Result                                                                                                 |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `pnpm format`, `pnpm lint`                              | Clean; 0 problems.                                                                                     |
-| `pnpm typecheck`                                        | Clean for `@bluewhale/ipc` and `@bluewhale/ui`.                                                        |
-| `pnpm test`                                             | 16 files, 80 tests passed.                                                                             |
-| `pnpm --filter @bluewhale/ui build`                     | JS 707.09 kB (208.18 kB gzip), CSS 24.53 kB (5.26 kB gzip). Vite reports one chunk above 500 kB.       |
-| `cargo fmt --all --check`                               | Clean.                                                                                                 |
-| `cargo clippy --workspace --all-targets -- -D warnings` | Clean.                                                                                                 |
-| `cargo test --workspace`                                | 72 tests passed: 14 IPC, 3 platform, and 55 runtime, including 10 settings tests and the refresh test. |
-| `cargo deny check`                                      | advisories, bans, licenses, and sources ok after recording the RUSTSEC-2026-0620 ignore.               |
-| `pnpm --filter @bluewhale/desktop build:debug`          | Built `target/debug/bluewhale-desktop.exe` in 36.03 s.                                                 |
-| Core `cargo deny check`                                 | advisories, bans, licenses, and sources ok with the same recorded ignore.                              |
+| Command                                                 | Result                                                                                                      |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `pnpm format`, `pnpm lint`                              | Clean; 0 problems.                                                                                          |
+| `pnpm typecheck`                                        | Clean for `@bluewhale/ipc` and `@bluewhale/ui`.                                                             |
+| `pnpm test`                                             | 16 files, 80 tests passed.                                                                                  |
+| `pnpm --filter @bluewhale/ui build`                     | JS 707.09 kB (208.18 kB gzip), CSS 24.53 kB (5.26 kB gzip). Vite reports one chunk above 500 kB.            |
+| `cargo fmt --all --check`                               | Clean.                                                                                                      |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Clean.                                                                                                      |
+| `cargo test --workspace`                                | 72 tests passed: 14 IPC, 3 platform, and 55 runtime, including 10 settings tests and the refresh test.      |
+| `cargo deny check`                                      | advisories, bans, licenses, and sources ok after recording the RUSTSEC-2026-0620 ignore.                    |
+| `pnpm --filter @bluewhale/desktop build:debug`          | Built `target/debug/bluewhale-desktop.exe` in 36.03 s.                                                      |
+| Core `cargo deny check`                                 | advisories, bans, licenses, and sources ok with the same recorded ignore.                                   |
+| GitHub Actions on `e12e142`                             | UI CI passed in 53 s; Windows desktop CI passed in 3 min 32 s; Core CI on `857f618` passed.                 |
+| Core `Security audit` on `857f618`                      | Passed after the advisory ignore (scheduled run 46432888387 on 2026-11-30 had failed on RUSTSEC-2026-0620). |
 
 ### Live settings check
 
@@ -522,13 +524,14 @@ clean data directory. The DevTools Protocol drove the interface:
   report queries.
 - Quote text is rendered from the stored exact ratio, so `7.2450` is listed as
   `7.245` and the decimal never passes through floating point.
+- The workflow runs report that `actions/checkout@v4`, `actions/setup-node@v4`,
+  and `pnpm/action-setup@v4` target Node.js 20 and are forced onto Node.js 24.
+  The runs pass; upgrading those actions is separate maintenance.
 
 ### Not verified in this environment
 
 - **Sync settings:** sync does not exist in the client yet, and Phase 3 forbids
   placeholder controls, so sync settings move to P3.7 with the sync screens.
-- **GitHub Actions:** the results of the push that carries this phase are not
-  part of this record until the workflows finish.
 - **Accessibility audit:** keys, focus order, dialog focus trapping, and labels
   were exercised by hand and asserted in tests, but no NVDA or axe run was made.
   A full audit and Chinese IME checks belong to P3.8.
