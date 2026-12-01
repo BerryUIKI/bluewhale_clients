@@ -1,6 +1,10 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MasterDataDto, TransactionDto, TransactionScopeDto } from "@bluewhale/ipc";
 import { amountLabel, displayTime, formatLedgerDate } from "./transaction-format";
+
+/** How many entries are rendered before "show more" is offered. */
+const PAGE_SIZE = 100;
 
 /** The transaction list grouped by ledger-local day. */
 export function TransactionEntries({
@@ -25,6 +29,10 @@ export function TransactionEntries({
   emptyBody: string;
 }) {
   const { t, i18n } = useTranslation();
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  useEffect(() => {
+    setVisible(PAGE_SIZE);
+  }, [entries]);
   const accounts = new Map(masterData.accounts.map((account) => [account.id, account]));
   const categories = new Map(masterData.categories.map((category) => [category.id, category]));
   const categoryGroups = new Map(masterData.categoryGroups.map((group) => [group.id, group.name]));
@@ -42,8 +50,9 @@ export function TransactionEntries({
     );
   }
 
+  const visibleEntries = entries.slice(0, visible);
   const days = new Map<string, TransactionDto[]>();
-  for (const entry of entries) {
+  for (const entry of visibleEntries) {
     const day = days.get(entry.occurredOn);
     if (day) {
       day.push(entry);
@@ -161,6 +170,21 @@ export function TransactionEntries({
           </section>
         );
       })}
+
+      {entries.length > visible ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">
+            {t("transactions.showing", { shown: visible, total: entries.length })}
+          </p>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => setVisible((count) => count + PAGE_SIZE)}
+          >
+            {t("transactions.showMore", { count: PAGE_SIZE })}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

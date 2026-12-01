@@ -232,6 +232,8 @@ export const en = {
     createdStatus: "Transaction recorded.",
     updatedStatus: "Transaction updated.",
     deletedStatus: "Transaction deleted. It no longer counts in totals.",
+    showing: "Showing {{shown}} of {{total}} entries.",
+    showMore: "Show {{count}} more",
     openRecovery: "Open Recovery",
     filters: "Filters",
     clearFilters: "Clear filters",

@@ -301,4 +301,26 @@ describe("the transaction editor", () => {
     expect(await screen.findByText("Choose a category.")).toBeInTheDocument();
     expect(fake.state.transactions).toHaveLength(0);
   });
+
+  it("renders a long history in pages of one hundred", async () => {
+    const user = userEvent.setup();
+    const entries = Array.from({ length: 250 }, (_, index) =>
+      transaction({ id: `entry-${index}`, note: `Entry ${index}` }),
+    );
+    renderTransactions("/transactions", entries);
+
+    expect(await screen.findByText("Entry 0")).toBeInTheDocument();
+    expect(screen.queryByText("Entry 100")).not.toBeInTheDocument();
+    expect(screen.getByText("Showing 100 of 250 entries.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Show 100 more" }));
+
+    expect(await screen.findByText("Entry 100")).toBeInTheDocument();
+    expect(screen.getByText("Showing 200 of 250 entries.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Show 100 more" }));
+
+    expect(await screen.findByText("Entry 249")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show 100 more" })).not.toBeInTheDocument();
+  });
 });

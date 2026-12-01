@@ -233,6 +233,8 @@ export const zhHans: Messages = {
     createdStatus: "交易已记录。",
     updatedStatus: "交易已更新。",
     deletedStatus: "交易已删除，不再计入合计。",
+    showing: "已显示 {{shown}} / {{total}} 条记录。",
+    showMore: "再显示 {{count}} 条",
     openRecovery: "打开恢复",
     filters: "筛选",
     clearFilters: "清除筛选",
