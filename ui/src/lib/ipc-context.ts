@@ -41,6 +41,15 @@ import type {
   TransactionListDto,
   TransactionQueryRequestDto,
   TransactionUpdateRequestDto,
+  SyncConfigureRequestDto,
+  SyncConflictDto,
+  SyncDeviceDto,
+  SyncMagicLinkRequestDto,
+  SyncOutcomeDto,
+  SyncResolveRequestDto,
+  SyncRevokeRequestDto,
+  SyncStatusDto,
+  SyncVerifyRequestDto,
 } from "@bluewhale/ipc";
 
 /** The subset of the IPC surface the interface depends on. */
@@ -107,6 +116,30 @@ export interface IpcClient {
   settingsUpdate(request: LedgerSettingsUpdateRequestDto): Promise<LedgerSettingsEntryDto>;
   /** Records a manual exchange rate to the reporting currency. */
   exchangeRateSet(request: ExchangeRateSetRequestDto): Promise<ExchangeRateDto>;
+  /** Returns the sync state of this device and the open ledger. */
+  syncStatus(): Promise<SyncStatusDto>;
+  /** Stores the sync server address for this device. */
+  syncConfigure(request: SyncConfigureRequestDto): Promise<SyncStatusDto>;
+  /** Requests a magic link for the configured server. */
+  syncRequestMagicLink(request: SyncMagicLinkRequestDto): Promise<SyncStatusDto>;
+  /** Completes sign-in with a pasted email link or token. */
+  syncVerify(request: SyncVerifyRequestDto): Promise<SyncStatusDto>;
+  /** Signs out and removes the stored session tokens. */
+  syncSignOut(): Promise<SyncStatusDto>;
+  /** Enables sync for the open ledger and syncs once. */
+  syncEnableLedger(): Promise<SyncStatusDto>;
+  /** Pushes local changes, pulls remote ones, and acknowledges the cursor. */
+  syncNow(): Promise<SyncOutcomeDto>;
+  /** Lists the conflicts of the open ledger. */
+  syncConflicts(): Promise<SyncConflictDto[]>;
+  /** Resolves a conflict and returns the refreshed queue. */
+  syncResolveConflict(request: SyncResolveRequestDto): Promise<SyncConflictDto[]>;
+  /** Lists the devices of the signed-in account. */
+  syncDevices(): Promise<SyncDeviceDto[]>;
+  /** Revokes a device. */
+  syncRevokeDevice(request: SyncRevokeRequestDto): Promise<SyncStatusDto>;
+  /** Queues entities that were saved locally but never recorded. */
+  syncRepairQueue(): Promise<SyncStatusDto>;
 }
 
 /** The injection point for the IPC client. */

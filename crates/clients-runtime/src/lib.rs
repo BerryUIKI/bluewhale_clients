@@ -12,6 +12,7 @@ pub mod error;
 pub mod ledger;
 pub mod master_data;
 pub mod settings;
+pub mod sync;
 pub mod transactions;
 
 pub use catalog::{CatalogStore, LedgerCatalog, LedgerDescriptor};
@@ -31,6 +32,10 @@ pub use master_data::{
 pub use settings::{
     ExchangeRateEntry, ExchangeRateOrigin, ProfileEntry, SetManualRateInput, SettingsData,
     SettingsEntry, SettingsStore, UpdateProfileInput, UpdateSettingsInput,
+};
+pub use sync::{
+    ChangeQueue, ConflictResolution, ConflictSummary, DeviceSummary, SyncError, SyncOutcomeSummary,
+    SyncStatus,
 };
 
 /// Build and platform information the application shell displays.

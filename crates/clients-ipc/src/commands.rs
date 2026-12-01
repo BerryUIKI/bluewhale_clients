@@ -1,12 +1,13 @@
 //! Tauri commands. Handlers validate transport input, call a runtime
 //! operation, and map failures to [`CommandError`].
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use clients_runtime::transactions as transaction_service;
 use clients_runtime::{
     DashboardError, MasterDataError, SettingsError, TransactionError,
-    dashboard as dashboard_service, master_data, settings as settings_service,
+    dashboard as dashboard_service, master_data, settings as settings_service, sync::UreqTransport,
+    sync::service as sync_service,
 };
 
 use crate::dashboard::{
@@ -28,6 +29,11 @@ use crate::master_data::{
 use crate::settings::{
     ExchangeRateDto, ExchangeRateSetRequestDto, LedgerProfileDto, LedgerProfileUpdateRequestDto,
     LedgerSettingsDto, LedgerSettingsEntryDto, LedgerSettingsUpdateRequestDto, map_settings_error,
+};
+use crate::sync::{
+    SyncConfigureRequestDto, SyncConflictDto, SyncDeviceDto, SyncMagicLinkRequestDto,
+    SyncOutcomeDto, SyncResolveRequestDto, SyncRevokeRequestDto, SyncStatusDto,
+    SyncVerifyRequestDto, map_sync_error,
 };
 use crate::transactions::{
     TransactionCreateRequestDto, TransactionDto, TransactionListDto, TransactionQueryRequestDto,
@@ -163,9 +169,10 @@ pub fn account_create(
     request: AccountCreateRequestDto,
 ) -> Result<AccountDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(MasterDataError::NoActiveLedger, |database| {
-            master_data::create_account(database, request.into())
+            master_data::create_account(database, request.into(), queue.as_ref())
         })
         .map(AccountDto::from)
         .map_err(map_master_data_error)
@@ -183,9 +190,10 @@ pub fn account_update(
     request: AccountUpdateRequestDto,
 ) -> Result<AccountDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(MasterDataError::NoActiveLedger, |database| {
-            master_data::update_account(database, request.into())
+            master_data::update_account(database, request.into(), queue.as_ref())
         })
         .map(AccountDto::from)
         .map_err(map_master_data_error)
@@ -203,9 +211,10 @@ pub fn account_group_create(
     request: AccountGroupCreateRequestDto,
 ) -> Result<AccountGroupDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(MasterDataError::NoActiveLedger, |database| {
-            master_data::create_account_group(database, request.into())
+            master_data::create_account_group(database, request.into(), queue.as_ref())
         })
         .map(AccountGroupDto::from)
         .map_err(map_master_data_error)
@@ -223,9 +232,10 @@ pub fn account_group_update(
     request: AccountGroupUpdateRequestDto,
 ) -> Result<AccountGroupDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(MasterDataError::NoActiveLedger, |database| {
-            master_data::update_account_group(database, request.into())
+            master_data::update_account_group(database, request.into(), queue.as_ref())
         })
         .map(AccountGroupDto::from)
         .map_err(map_master_data_error)
@@ -243,9 +253,10 @@ pub fn category_group_create(
     request: CategoryGroupCreateRequestDto,
 ) -> Result<CategoryGroupDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(MasterDataError::NoActiveLedger, |database| {
-            master_data::create_category_group(database, request.into())
+            master_data::create_category_group(database, request.into(), queue.as_ref())
         })
         .map(CategoryGroupDto::from)
         .map_err(map_master_data_error)
@@ -263,9 +274,10 @@ pub fn category_group_update(
     request: CategoryGroupUpdateRequestDto,
 ) -> Result<CategoryGroupDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(MasterDataError::NoActiveLedger, |database| {
-            master_data::update_category_group(database, request.into())
+            master_data::update_category_group(database, request.into(), queue.as_ref())
         })
         .map(CategoryGroupDto::from)
         .map_err(map_master_data_error)
@@ -283,9 +295,10 @@ pub fn category_create(
     request: CategoryCreateRequestDto,
 ) -> Result<CategoryDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(MasterDataError::NoActiveLedger, |database| {
-            master_data::create_category(database, request.into())
+            master_data::create_category(database, request.into(), queue.as_ref())
         })
         .map(CategoryDto::from)
         .map_err(map_master_data_error)
@@ -303,9 +316,10 @@ pub fn category_update(
     request: CategoryUpdateRequestDto,
 ) -> Result<CategoryDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(MasterDataError::NoActiveLedger, |database| {
-            master_data::update_category(database, request.into())
+            master_data::update_category(database, request.into(), queue.as_ref())
         })
         .map(CategoryDto::from)
         .map_err(map_master_data_error)
@@ -323,9 +337,10 @@ pub fn tag_create(
     request: TagCreateRequestDto,
 ) -> Result<TagDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(MasterDataError::NoActiveLedger, |database| {
-            master_data::create_tag(database, request.into())
+            master_data::create_tag(database, request.into(), queue.as_ref())
         })
         .map(TagDto::from)
         .map_err(map_master_data_error)
@@ -343,9 +358,10 @@ pub fn tag_update(
     request: TagUpdateRequestDto,
 ) -> Result<TagDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(MasterDataError::NoActiveLedger, |database| {
-            master_data::update_tag(database, request.into())
+            master_data::update_tag(database, request.into(), queue.as_ref())
         })
         .map(TagDto::from)
         .map_err(map_master_data_error)
@@ -363,9 +379,10 @@ pub fn counterparty_create(
     request: CounterpartyCreateRequestDto,
 ) -> Result<CounterpartyDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(MasterDataError::NoActiveLedger, |database| {
-            master_data::create_counterparty(database, request.into())
+            master_data::create_counterparty(database, request.into(), queue.as_ref())
         })
         .map(CounterpartyDto::from)
         .map_err(map_master_data_error)
@@ -383,9 +400,10 @@ pub fn counterparty_update(
     request: CounterpartyUpdateRequestDto,
 ) -> Result<CounterpartyDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(MasterDataError::NoActiveLedger, |database| {
-            master_data::update_counterparty(database, request.into())
+            master_data::update_counterparty(database, request.into(), queue.as_ref())
         })
         .map(CounterpartyDto::from)
         .map_err(map_master_data_error)
@@ -446,9 +464,10 @@ pub fn transaction_create(
     request: TransactionCreateRequestDto,
 ) -> Result<TransactionDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(TransactionError::NoActiveLedger, |database| {
-            transaction_service::create(database, request.into())
+            transaction_service::create(database, request.into(), queue.as_ref())
         })
         .map(TransactionDto::from)
         .map_err(map_transaction_error)
@@ -467,9 +486,10 @@ pub fn transaction_update(
     request: TransactionUpdateRequestDto,
 ) -> Result<TransactionDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(TransactionError::NoActiveLedger, |database| {
-            transaction_service::update(database, request.into())
+            transaction_service::update(database, request.into(), queue.as_ref())
         })
         .map(TransactionDto::from)
         .map_err(map_transaction_error)
@@ -488,9 +508,10 @@ pub fn transaction_delete(
     transaction_id: String,
 ) -> Result<TransactionDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(TransactionError::NoActiveLedger, |database| {
-            transaction_service::set_deleted(database, &transaction_id, true)
+            transaction_service::set_deleted(database, &transaction_id, true, queue.as_ref())
         })
         .map(TransactionDto::from)
         .map_err(map_transaction_error)
@@ -509,9 +530,10 @@ pub fn transaction_restore(
     transaction_id: String,
 ) -> Result<TransactionDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(TransactionError::NoActiveLedger, |database| {
-            transaction_service::set_deleted(database, &transaction_id, false)
+            transaction_service::set_deleted(database, &transaction_id, false, queue.as_ref())
         })
         .map(TransactionDto::from)
         .map_err(map_transaction_error)
@@ -594,6 +616,7 @@ pub fn settings_profile_update(
     request: LedgerProfileUpdateRequestDto,
 ) -> Result<LedgerProfileDto, CommandError> {
     let mut service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     let entry = service
         .with_active_database(SettingsError::NoActiveLedger, |database| {
             settings_service::update_profile(
@@ -602,6 +625,7 @@ pub fn settings_profile_update(
                     name: request.name,
                     emoji: request.emoji,
                 },
+                queue.as_ref(),
             )
         })
         .map_err(map_settings_error)?;
@@ -623,6 +647,7 @@ pub fn settings_update(
     request: LedgerSettingsUpdateRequestDto,
 ) -> Result<LedgerSettingsEntryDto, CommandError> {
     let mut service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     let entry = service
         .with_active_database(SettingsError::NoActiveLedger, |database| {
             settings_service::update_settings(
@@ -632,6 +657,7 @@ pub fn settings_update(
                     time_zone_identifier: request.time_zone_identifier,
                     confirm_time_zone_change: request.confirm_time_zone_change,
                 },
+                queue.as_ref(),
             )
         })
         .map_err(map_settings_error)?;
@@ -652,6 +678,7 @@ pub fn exchange_rate_set(
     request: ExchangeRateSetRequestDto,
 ) -> Result<ExchangeRateDto, CommandError> {
     let service = state.lock()?;
+    let queue = sync_service::active_change_queue(&service);
     service
         .with_active_database(SettingsError::NoActiveLedger, |database| {
             settings_service::set_manual_rate(
@@ -661,8 +688,259 @@ pub fn exchange_rate_set(
                     quote_text: request.quote_text,
                     effective_on: request.effective_on,
                 },
+                queue.as_ref(),
             )
         })
         .map(ExchangeRateDto::from)
         .map_err(map_settings_error)
+}
+
+/// Runs a blocking runtime operation off the interface thread.
+async fn blocking<T: Send + 'static>(
+    operation: impl FnOnce() -> Result<T, CommandError> + Send + 'static,
+) -> Result<T, CommandError> {
+    tauri::async_runtime::spawn_blocking(operation)
+        .await
+        .map_err(|_| CommandError::internal("errors.sync_internal"))?
+}
+
+/// Returns the sync state of this device and the open ledger.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when the state cannot be read.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_status(app: AppHandle) -> Result<SyncStatusDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        Ok(SyncStatusDto::from(sync_service::status(&service)))
+    })
+    .await
+}
+
+/// Stores the sync server address for this device.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for an insecure address or an unreadable state.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_configure(
+    app: AppHandle,
+    request: SyncConfigureRequestDto,
+) -> Result<SyncStatusDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        sync_service::configure(&service, &request.server_url).map_err(map_sync_error)?;
+        Ok(SyncStatusDto::from(sync_service::status(&service)))
+    })
+    .await
+}
+
+/// Requests a magic link for the configured server.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when the server is not configured, the email is
+/// invalid, or the request fails.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_request_magic_link(
+    app: AppHandle,
+    request: SyncMagicLinkRequestDto,
+) -> Result<SyncStatusDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        let transport = UreqTransport::new();
+        sync_service::request_magic_link(&service, &transport, &request.email)
+            .map_err(map_sync_error)?;
+        Ok(SyncStatusDto::from(sync_service::status(&service)))
+    })
+    .await
+}
+
+/// Completes sign-in with a pasted email link or token.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for an unusable link, a network failure, or a
+/// rejected device registration.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_verify(
+    app: AppHandle,
+    request: SyncVerifyRequestDto,
+) -> Result<SyncStatusDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        let transport = UreqTransport::new();
+        sync_service::verify(&service, &transport, &request.link)
+            .map(SyncStatusDto::from)
+            .map_err(map_sync_error)
+    })
+    .await
+}
+
+/// Signs out and removes the stored session tokens.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when the stored session cannot be removed.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_sign_out(app: AppHandle) -> Result<SyncStatusDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        let transport = UreqTransport::new();
+        sync_service::sign_out(&service, &transport).map_err(map_sync_error)?;
+        Ok(SyncStatusDto::from(sync_service::status(&service)))
+    })
+    .await
+}
+
+/// Enables sync for the open ledger, queues existing data, and syncs once.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when not signed in, the ledger is registered to
+/// another device, or the requests fail.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_enable_ledger(app: AppHandle) -> Result<SyncStatusDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        let transport = UreqTransport::new();
+        sync_service::enable_ledger(&service, &transport)
+            .map(SyncStatusDto::from)
+            .map_err(map_sync_error)
+    })
+    .await
+}
+
+/// Pushes local changes, pulls remote ones, and acknowledges the cursor.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when sync is not enabled, the server is unreachable,
+/// or a request is rejected.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_now(app: AppHandle) -> Result<SyncOutcomeDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        let transport = UreqTransport::new();
+        sync_service::sync_now(&service, &transport)
+            .map(SyncOutcomeDto::from)
+            .map_err(map_sync_error)
+    })
+    .await
+}
+
+/// Lists the conflicts of the open ledger.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when no ledger is open or a read fails.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_conflicts(app: AppHandle) -> Result<Vec<SyncConflictDto>, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        sync_service::conflicts(&service)
+            .map(|conflicts| conflicts.into_iter().map(SyncConflictDto::from).collect())
+            .map_err(map_sync_error)
+    })
+    .await
+}
+
+/// Resolves a conflict and returns the refreshed queue.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when the conflict is missing, already resolved, or
+/// the store fails.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_resolve_conflict(
+    app: AppHandle,
+    request: SyncResolveRequestDto,
+) -> Result<Vec<SyncConflictDto>, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        sync_service::resolve_conflict(&service, &request.conflict_id, request.resolution.into())
+            .map_err(map_sync_error)?;
+        sync_service::conflicts(&service)
+            .map(|conflicts| conflicts.into_iter().map(SyncConflictDto::from).collect())
+            .map_err(map_sync_error)
+    })
+    .await
+}
+
+/// Lists the devices of the signed-in account.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when not signed in or the request fails.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_devices(app: AppHandle) -> Result<Vec<SyncDeviceDto>, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        let transport = UreqTransport::new();
+        sync_service::devices(&service, &transport)
+            .map(|devices| devices.into_iter().map(SyncDeviceDto::from).collect())
+            .map_err(map_sync_error)
+    })
+    .await
+}
+
+/// Revokes a device and rotates the ledger key when another device is revoked.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when not signed in, the request fails, or a key
+/// cannot be rotated.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_revoke_device(
+    app: AppHandle,
+    request: SyncRevokeRequestDto,
+) -> Result<SyncStatusDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        let transport = UreqTransport::new();
+        sync_service::revoke_device(&service, &transport, &request.device_id)
+            .map_err(map_sync_error)?;
+        Ok(SyncStatusDto::from(sync_service::status(&service)))
+    })
+    .await
+}
+
+/// Queues entities that were saved locally but never recorded.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when sync is not enabled or a store read fails.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_repair_queue(app: AppHandle) -> Result<SyncStatusDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        sync_service::repair_queue(&service).map_err(map_sync_error)?;
+        Ok(SyncStatusDto::from(sync_service::status(&service)))
+    })
+    .await
 }

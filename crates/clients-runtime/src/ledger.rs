@@ -218,6 +218,12 @@ impl LedgerService {
         &self.data_dir
     }
 
+    /// Returns the key protector used for this device.
+    #[must_use]
+    pub(crate) fn protector(&self) -> &dyn KeyProtector {
+        self.protector.as_ref()
+    }
+
     /// Returns the selector data.
     ///
     /// # Errors
@@ -694,6 +700,28 @@ mod tests {
             };
             rest.try_into().map_err(|_| KeyProtectionError::Failed)
         }
+
+        fn protect_bytes(
+            &self,
+            context: &str,
+            bytes: &[u8],
+        ) -> Result<Vec<u8>, KeyProtectionError> {
+            let mut protected = format!("v1:{context}:").into_bytes();
+            protected.extend_from_slice(bytes);
+            Ok(protected)
+        }
+
+        fn unprotect_bytes(
+            &self,
+            context: &str,
+            protected: &[u8],
+        ) -> Result<Vec<u8>, KeyProtectionError> {
+            let prefix = format!("v1:{context}:").into_bytes();
+            let Some(rest) = protected.strip_prefix(prefix.as_slice()) else {
+                return Err(KeyProtectionError::Failed);
+            };
+            Ok(rest.to_vec())
+        }
     }
 
     fn service(directory: &tempfile::TempDir) -> LedgerService {
@@ -974,6 +1002,7 @@ mod tests {
                         name: "Home".to_string(),
                         emoji: "🏠".to_string(),
                     },
+                    None,
                 )
             })
             .unwrap();

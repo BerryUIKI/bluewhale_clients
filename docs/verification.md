@@ -540,3 +540,109 @@ clean data directory. The DevTools Protocol drove the interface:
   currency.
 - **Release bundles, 10,000-transaction performance, and Android:** unchanged
   from Phase 3.5.
+
+## Phase 3.7 sync (2026-12-01)
+
+### Changes
+
+- Sign-in with an email magic link: the app requests the link, the user pastes
+  the complete link or the token, and the first sign-in creates this device's
+  Ed25519 signing key and X25519 agreement key and registers it with the server.
+  Sessions refresh automatically; a rejected refresh returns the user to sign-in.
+- Sync is enabled per ledger. Enabling generates the ledger data key, registers
+  the ledger with its wrapped key envelope, queues every existing entity, and
+  runs one sync. A ledger already registered on the server without a local key
+  is reported as such, because protocol v1 has no envelope read for new devices.
+- Every local mutation queues its change once sync is enabled: accounts and
+  groups, categories and groups, tags, counterparties, transactions (including
+  opening balances, soft deletion, and restore), the profile, the settings, and
+  exchange rates including the revisions a new rate supersedes. A recording
+  failure keeps the local change and is recorded for the repair action.
+- The sync screen shows the state, last sync, pending changes, and conflicts;
+  runs a manual sync; lists conflicts with keep-local and keep-remote actions;
+  and lists devices with a revoke confirmation. The Settings screen links to it.
+  The shell runs one sync when an enabled ledger opens.
+- Revoking another device rotates the ledger data key, wraps the new version for
+  every active device, and uploads the envelope set. Revoking this device signs
+  out. Data already held by a revoked device stays readable there, as the design
+  documents.
+- `clients-ipc` gained twelve commands; the generated bindings were regenerated
+  and the drift test covers them.
+- A local harness in the server repository (`internal/app/harness_test.go`, run
+  only when `BLUEWHALE_HARNESS_ADDR` is set) serves the real HTTP API with a
+  capture mailer and an in-memory blob store, and exposes the captured magic
+  links and table counts for the client check. It is test code only.
+
+### Commands and results
+
+| Command                                                 | Result                                                                                                   |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `pnpm format`, `pnpm lint`                              | Clean; 0 problems.                                                                                       |
+| `pnpm typecheck`                                        | Clean for `@bluewhale/ipc` and `@bluewhale/ui`.                                                          |
+| `pnpm test`                                             | 17 files, 86 tests passed.                                                                               |
+| `pnpm --filter @bluewhale/ui build`                     | JS 734.25 kB (214.08 kB gzip), CSS 24.69 kB (5.28 kB gzip). Vite reports one chunk above 500 kB.         |
+| `cargo fmt --all --check`                               | Clean.                                                                                                   |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Clean.                                                                                                   |
+| `cargo test --workspace`                                | 92 tests passed, including 17 sync runtime tests and 2 sync IPC tests.                                   |
+| `cargo deny check`                                      | advisories, bans, licenses, and sources ok; adds the `CDLA-Permissive-2.0` allowance for `webpki-roots`. |
+| `pnpm --filter @bluewhale/desktop build:debug`          | Built `target/debug/bluewhale-desktop.exe` in 53.97 s.                                                   |
+| `go test ./internal/app -run TestSyncHarness`           | Harness session in an isolated PostgreSQL schema; served `127.0.0.1:18080`.                              |
+| `curl /debug/magic-links`, `curl /debug/summary`        | Returned the captured link and live table counts during the check below.                                 |
+
+### Live sync check
+
+The debug build was started with
+`BLUEWHALE_DATA_DIR=D:\dev\scratch\bw-p37b-20261201\data`,
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9417`, and a
+clean data directory. The harness ran with
+`TEST_DATABASE_URL=postgres://postgres@127.0.0.1:55432/bluewhale_test?sslmode=disable`
+and `BLUEWHALE_HARNESS_ADDR=127.0.0.1:18080` in a fresh schema.
+
+1. Setup creates `Household` (CNY, `Asia/Shanghai`).
+2. The sync screen saves `http://127.0.0.1:18080` as the server address.
+3. A magic link is requested for `owner@example.invalid`; the harness exposes
+   the captured link, the app receives it pasted back, and sign-in succeeds.
+4. Enabling sync registers the ledger and pushes the bootstrap: the harness
+   reports `devices: 1, ledgers: 1, operations: 8, sessions: 1`.
+5. Renaming the ledger to `Home` and running a manual sync reports `Pushed 1`
+   and raises the harness count to `operations: 9`.
+6. The device list shows the current device with the marker.
+7. Reloading the window keeps the session, the enabled ledger, and the last sync
+   time; the sync page still shows `This ledger syncs with your account.`
+8. Switching to Simplified Chinese shows `立即同步` and `此账本已与账户同步`.
+9. The data directory holds `sync/config.json`, `sync/account.json` (server,
+   email, device identity and name; no secrets), a 294-byte `device.bin`, a
+   358-byte `tokens.bin`, and per ledger a `state.json`
+   (`registered`, `bootstrapped`, key version 1, last sync) and a 262-byte
+   `v1.key`; all three binary files are DPAPI blobs.
+
+### Observations
+
+- The bootstrap queued the whole initial ledger, so a fresh ledger produced
+  eight operations before the first manual sync; the rename added exactly one
+  more, which confirms the queue covers both the backfill and later mutations.
+- The access token is short-lived, so the refresh path was exercised by the
+  runtime tests (a rejected push rotates once and retries) rather than by the
+  live check.
+- The harness uses the production request handlers, authentication, device
+  binding, and operation log; only mail delivery and object storage are fakes.
+- A second sign-in creates a new device identity because the server does not
+  bind a new session to an existing device; stale device entries are revoked
+  from the device list.
+
+### Not verified in this environment
+
+- **New-device enrollment:** protocol v1 has no endpoint that returns a wrapped
+  ledger key, so a second device cannot join; the interface says so and no
+  control is offered.
+- **Launch sync trigger:** the shell runs one sync when an enabled ledger opens,
+  and the code path is the same as the manual command, but the reload step could
+  not distinguish an automatic run from the stored last-sync time.
+- **Real multi-device conflicts:** the conflict queue and both resolutions are
+  covered by runtime tests over two engines; the live harness had a single
+  device, so no conflict was produced against the real server.
+- **Snapshots:** upload and restore are not part of this phase.
+- **Accessibility audit and Chinese IME:** labels, roles, and keyboard
+  operation are asserted in tests; no NVDA or axe run was made.
+- **Server CI:** the private repository's Actions are blocked by billing; the
+  harness ran locally instead.

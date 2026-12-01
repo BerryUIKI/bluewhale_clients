@@ -42,10 +42,17 @@ All notable changes to the Bluewhale clients are documented in this file. The pr
 - `clients-runtime` settings service: the ledger profile, reporting currency and time zone, and manual rates composed from the approved core use cases, with exact quote formatting and ledger-local effective dates. Changes refresh the cached profile and the selector descriptor without reopening the ledger.
 - `clients-ipc` settings commands: `settings_load`, `settings_profile_update`, `settings_update`, and `exchange_rate_set`, with DTOs for the profile, settings, and exchange-rate revisions. The bindings were regenerated and the drift test covers them.
 - Test coverage for the settings work: 10 runtime tests, one ledger-service refresh test, 2 IPC tests, 7 interface tests, and 2 shortcut unit tests, plus a live WebView2 check of the profile, the currency and time zone, rate entry, recovery from the missing-rate state, shortcuts, and persistence after reload.
+- Phase 3.7 sync: an account signs in with an email magic link (request the link, paste it back), registers this device, and enables sync per ledger. A sync screen shows honest state, runs a manual sync, lists conflicts with keep-local and keep-remote actions, and manages devices; the Settings screen links to it. Windows syncs on launch and on demand.
+- `clients-runtime` sync services: device identity and ledger data keys protected with DPAPI, session tokens with automatic refresh rotation, a `ureq` transport over rustls, the core sync engine wired to local changes, a bootstrap that queues the existing ledger, and conflict and device operations.
+- Every local mutation queues its change when the ledger has sync enabled: accounts and groups, categories and groups, tags, counterparties, transactions including opening balances and soft deletion, the profile and settings, and exchange rates including superseded revisions. A recording failure keeps the local change and is surfaced for repair.
+- Revoking another device rotates the ledger data key, wraps it for the remaining active devices, and uploads the new envelope set.
+- `clients-ipc` sync commands: `sync_status`, `sync_configure`, `sync_request_magic_link`, `sync_verify`, `sync_sign_out`, `sync_enable_ledger`, `sync_now`, `sync_conflicts`, `sync_resolve_conflict`, `sync_devices`, `sync_revoke_device`, and `sync_repair_queue`. The bindings were regenerated and the drift test covers them.
+- Test coverage for the sync work: 17 runtime sync tests (configuration, identity, queueing, bootstrap, and a scripted server covering sign-in, device registration, push/pull, token refresh, conflicts, and device revocation), 2 IPC tests, and 6 interface tests, plus a live WebView2 check against a local server harness.
+- New device enrollment is documented as unavailable: sync protocol v1 has no endpoint that returns a wrapped ledger key to a new device, so the interface explains the limitation instead of offering a control that cannot work.
 
 ### Changed
 
-- Repository status is pre-alpha. Phase 3.6 is complete; sync, the Android application, packaging, and the features beyond settings and reports are not implemented yet.
+- Repository status is pre-alpha. Phase 3.7 is complete for the first device; new-device enrollment needs a protocol addition, and the Android application, packaging, and the remaining release work are not implemented yet.
 - The Rust workspace now builds the core persistence crate with vendored SQLCipher and OpenSSL, so cargo commands need the native Windows Perl and `nmake` environment.
 
 ### Security
@@ -53,3 +60,5 @@ All notable changes to the Bluewhale clients are documented in this file. The pr
 - The desktop application uses a strict content security policy, with a separate development policy for the Vite dev server, and its only capability is `core:default`: no shell, process, or file-system permissions. The Tauri `devtools` feature is not enabled.
 - Ledger keys are protected with user-scoped DPAPI bound to the ledger identity. The catalog holds descriptors and the active selection only; key files contain DPAPI blobs, never raw keys. Removing a ledger from the device leaves its files in place and never deletes financial data.
 - `cargo deny` records an ignore for RUSTSEC-2026-0620, a scalar-multiplication bug in `curve25519-dalek`'s AVX-512 backend. The workspace builds the default serial and AVX2 backends, and the advisory states that x25519 multiplication is unaffected; the ignore is removed once a fixed release is published.
+- Sync secrets never reach the interface or the server in plaintext: the device signing and agreement keys, the session tokens, and every ledger data key are stored as DPAPI-protected blobs in the device-local `sync` directory, and the server receives only wrapped key envelopes and signed, encrypted operations.
+- `cargo deny` also allows `CDLA-Permissive-2.0` for the `webpki-roots` certificate data that `rustls` uses.

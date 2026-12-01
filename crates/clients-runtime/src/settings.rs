@@ -15,7 +15,7 @@ use core_application::{
 use core_domain::{
     AccountRepository, CurrencyScalePolicy, ExactRatio, ExchangeRate, ExchangeRateRepository,
     ExchangeRateSource, LedgerProfileRepository, LedgerProfileValidationError, LedgerSettings,
-    LedgerSettingsRepository,
+    LedgerSettingsRepository, SyncEntity, SyncOperationType,
 };
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -23,10 +23,15 @@ use jiff::tz::TimeZone;
 
 use crate::clock::{SystemClock, Uuidv7Source};
 use crate::error::SettingsError;
+use crate::sync::queue::ChangeQueue;
 
 /// The repositories a settings operation needs.
 pub trait SettingsStore:
-    LedgerSettingsRepository + LedgerProfileRepository + ExchangeRateRepository + AccountRepository
+    LedgerSettingsRepository
+    + LedgerProfileRepository
+    + ExchangeRateRepository
+    + AccountRepository
+    + core_domain::SyncRepository
 {
 }
 
@@ -35,6 +40,7 @@ impl<T> SettingsStore for T where
         + LedgerProfileRepository
         + ExchangeRateRepository
         + AccountRepository
+        + core_domain::SyncRepository
 {
 }
 
@@ -172,6 +178,7 @@ pub fn load(store: &impl SettingsStore) -> Result<SettingsData, SettingsError> {
 pub fn update_profile(
     store: &impl SettingsStore,
     input: UpdateProfileInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<ProfileEntry, SettingsError> {
     let profile = UpdateLedgerProfileUseCase::new(store, &SystemClock)
         .execute(&UpdateLedgerProfileRequest {
@@ -179,10 +186,18 @@ pub fn update_profile(
             emoji: input.emoji,
         })
         .map_err(|error| map_application_error(&error))?;
-    Ok(ProfileEntry {
+    let entry = ProfileEntry {
         name: profile.name().to_string(),
         emoji: profile.emoji().to_string(),
-    })
+    };
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::LedgerProfile(profile),
+            SyncOperationType::ProfileReplace,
+        );
+    }
+    Ok(entry)
 }
 
 /// Changes the reporting currency and, with explicit confirmation, the ledger
@@ -196,6 +211,7 @@ pub fn update_profile(
 pub fn update_settings(
     store: &impl SettingsStore,
     input: UpdateSettingsInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<SettingsEntry, SettingsError> {
     let settings = UpdateLedgerSettingsUseCase::new(store, CurrencyScalePolicy::v1(), &SystemClock)
         .execute(&UpdateLedgerSettingsRequest {
@@ -204,10 +220,18 @@ pub fn update_settings(
             confirm_time_zone_change: input.confirm_time_zone_change,
         })
         .map_err(|error| map_application_error(&error))?;
-    Ok(SettingsEntry {
+    let entry = SettingsEntry {
         reporting_currency: settings.currency().code().to_string(),
         time_zone_identifier: settings.calendar().identifier().to_string(),
-    })
+    };
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::LedgerSettings(settings),
+            SyncOperationType::SettingsReplace,
+        );
+    }
+    Ok(entry)
 }
 
 /// Records a manual rate from the source currency to the reporting currency.
@@ -222,6 +246,7 @@ pub fn update_settings(
 pub fn set_manual_rate(
     store: &impl SettingsStore,
     input: SetManualRateInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<ExchangeRateEntry, SettingsError> {
     let settings = store.settings()?.ok_or(SettingsError::NotInitialized)?;
     let zone = zone_of(&settings)?;
@@ -241,7 +266,30 @@ pub fn set_manual_rate(
             effective_at,
         })
         .map_err(|error| map_application_error(&error))?;
-    Ok(rate_entry(&rate, &zone))
+    let entry = rate_entry(&rate, &zone);
+    if let Some(queue) = queue {
+        // The use case supersedes earlier manual revisions of the same pair and
+        // day; each superseded revision is synced as its own upsert.
+        let superseded_at = Some(rate.created_at());
+        let superseded: Vec<ExchangeRate> = store
+            .exchange_rates(true)?
+            .into_iter()
+            .filter(|other| other.is_superseded() && other.superseded_at() == superseded_at)
+            .collect();
+        for other in superseded {
+            queue.record(
+                store,
+                &SyncEntity::ExchangeRate(other),
+                SyncOperationType::RateUpsert,
+            );
+        }
+        queue.record(
+            store,
+            &SyncEntity::ExchangeRate(rate),
+            SyncOperationType::RateUpsert,
+        );
+    }
+    Ok(entry)
 }
 
 fn zone_of(settings: &LedgerSettings) -> Result<TimeZone, SettingsError> {
@@ -421,7 +469,7 @@ mod tests {
     fn load_reports_profile_settings_currencies_and_rates() {
         let store = store();
         add_account(&store, "Dollar wallet", "USD");
-        set_manual_rate(&store, rate("USD", "7.2450", "2026-11-27")).unwrap();
+        set_manual_rate(&store, rate("USD", "7.2450", "2026-11-27"), None).unwrap();
 
         let data = load(&store).unwrap();
 
@@ -447,8 +495,8 @@ mod tests {
     fn a_second_rate_for_the_same_day_supersedes_the_first() {
         let store = store();
         add_account(&store, "Dollar wallet", "USD");
-        set_manual_rate(&store, rate("USD", "7.10", "2026-11-27")).unwrap();
-        set_manual_rate(&store, rate("USD", "7.20", "2026-11-27")).unwrap();
+        set_manual_rate(&store, rate("USD", "7.10", "2026-11-27"), None).unwrap();
+        set_manual_rate(&store, rate("USD", "7.20", "2026-11-27"), None).unwrap();
 
         let data = load(&store).unwrap();
 
@@ -467,7 +515,7 @@ mod tests {
         let store = store();
         add_account(&store, "Dollar wallet", "USD");
 
-        let entry = set_manual_rate(&store, rate("USD", "7.2450", "2026-11-27")).unwrap();
+        let entry = set_manual_rate(&store, rate("USD", "7.2450", "2026-11-27"), None).unwrap();
 
         assert_eq!(entry.effective_on, "2026-11-27");
         let stored = ListExchangeRatesUseCase::new(&store).execute(true).unwrap();
@@ -491,19 +539,19 @@ mod tests {
         add_account(&store, "Dollar wallet", "USD");
 
         assert_eq!(
-            set_manual_rate(&store, rate("USD", "0", "2026-11-27")).unwrap_err(),
+            set_manual_rate(&store, rate("USD", "0", "2026-11-27"), None).unwrap_err(),
             SettingsError::InvalidQuote
         );
         assert_eq!(
-            set_manual_rate(&store, rate("USD", "7.2", "2026-13-01")).unwrap_err(),
+            set_manual_rate(&store, rate("USD", "7.2", "2026-13-01"), None).unwrap_err(),
             SettingsError::InvalidEffectiveDate
         );
         assert_eq!(
-            set_manual_rate(&store, rate("CNY", "1.0", "2026-11-27")).unwrap_err(),
+            set_manual_rate(&store, rate("CNY", "1.0", "2026-11-27"), None).unwrap_err(),
             SettingsError::InvalidCurrency
         );
         assert_eq!(
-            set_manual_rate(&store, rate("XYZ", "1.0", "2026-11-27")).unwrap_err(),
+            set_manual_rate(&store, rate("XYZ", "1.0", "2026-11-27"), None).unwrap_err(),
             SettingsError::InvalidCurrency
         );
     }
@@ -518,6 +566,7 @@ mod tests {
                 name: "Household 2026".to_string(),
                 emoji: "🏠".to_string(),
             },
+            None,
         )
         .unwrap();
 
@@ -539,6 +588,7 @@ mod tests {
                     name: "  ".to_string(),
                     emoji: "🐳".to_string(),
                 },
+                None
             )
             .unwrap_err(),
             SettingsError::InvalidName
@@ -550,6 +600,7 @@ mod tests {
                     name: "Household".to_string(),
                     emoji: "ab".to_string(),
                 },
+                None
             )
             .unwrap_err(),
             SettingsError::InvalidEmoji
@@ -565,7 +616,7 @@ mod tests {
             confirm_time_zone_change: false,
         };
         assert_eq!(
-            update_settings(&store, unconfirmed).unwrap_err(),
+            update_settings(&store, unconfirmed, None).unwrap_err(),
             SettingsError::TimeZoneChangeNotConfirmed
         );
 
@@ -574,7 +625,7 @@ mod tests {
             time_zone_identifier: "Europe/Berlin".to_string(),
             confirm_time_zone_change: true,
         };
-        let entry = update_settings(&store, confirmed).unwrap();
+        let entry = update_settings(&store, confirmed, None).unwrap();
         assert_eq!(entry.time_zone_identifier, "Europe/Berlin");
         assert_eq!(load(&store).unwrap().time_zone_identifier, "Europe/Berlin");
     }
@@ -589,6 +640,7 @@ mod tests {
                 time_zone_identifier: "Asia/Shanghai".to_string(),
                 confirm_time_zone_change: false,
             },
+            None,
         )
         .unwrap();
         assert_eq!(entry.reporting_currency, "USD");
@@ -601,6 +653,7 @@ mod tests {
                     time_zone_identifier: "Asia/Shanghai".to_string(),
                     confirm_time_zone_change: false,
                 },
+                None
             )
             .unwrap_err(),
             SettingsError::InvalidCurrency
@@ -636,6 +689,7 @@ mod tests {
                     name: "Household".to_string(),
                     emoji: "🐳".to_string(),
                 },
+                None
             )
             .unwrap_err(),
             SettingsError::NotInitialized
@@ -648,12 +702,13 @@ mod tests {
                     time_zone_identifier: "UTC".to_string(),
                     confirm_time_zone_change: false,
                 },
+                None
             )
             .unwrap_err(),
             SettingsError::NotInitialized
         );
         assert_eq!(
-            set_manual_rate(&store, rate("USD", "7.2", "2026-11-27")).unwrap_err(),
+            set_manual_rate(&store, rate("USD", "7.2", "2026-11-27"), None).unwrap_err(),
             SettingsError::NotInitialized
         );
     }

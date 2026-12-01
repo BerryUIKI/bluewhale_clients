@@ -1,10 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import type { SyncStatusDto } from "@bluewhale/ipc";
 import { errorMessageKey } from "../../lib/errors";
 import { useIpc } from "../../lib/ipc-context";
 import { usePreferences } from "../../lib/preferences-context";
 import type { Language, Theme } from "../../lib/preferences";
 import { useSettings } from "../../lib/settings-queries";
+import { useSyncStatus } from "../../lib/sync-queries";
 import { ExchangeRateSection } from "./exchange-rate-section";
 import { LedgerCurrencySection } from "./ledger-currency-section";
 import { LedgerProfileSection } from "./ledger-profile-section";
@@ -16,6 +19,7 @@ export function SettingsPage() {
   const { preferences, setPreferences } = usePreferences();
   const about = useQuery({ queryKey: ["app", "info"], queryFn: () => ipc.appInfo() });
   const settings = useSettings();
+  const sync = useSyncStatus();
 
   return (
     <section className="mx-auto max-w-3xl space-y-8">
@@ -98,6 +102,8 @@ export function SettingsPage() {
         </div>
       </fieldset>
 
+      <SyncSettingsSection status={sync.data} />
+
       <ShortcutsSection />
 
       <section
@@ -157,5 +163,34 @@ function Choice({
         {label}
       </label>
     </div>
+  );
+}
+
+function SyncSettingsSection({ status }: { status?: SyncStatusDto | undefined }) {
+  const { t } = useTranslation();
+  let summary = t("settings.syncNotConfigured");
+  if (status?.signedIn && status.ledgerEnabled) {
+    summary = t("settings.syncOn", { email: status.email });
+  } else if (status?.signedIn) {
+    summary = t("settings.syncLedgerOff", { email: status.email });
+  } else if (status?.configured) {
+    summary = t("settings.syncSignedOut");
+  }
+  return (
+    <section
+      aria-labelledby="sync-settings-heading"
+      className="rounded-lg border border-line bg-surface p-6"
+    >
+      <h2 id="sync-settings-heading" className="text-base font-semibold">
+        {t("settings.sync")}
+      </h2>
+      <p className="mt-1 text-sm text-muted">{t("settings.syncDescription")}</p>
+      <p className="mt-3 text-sm">{summary}</p>
+      <div className="mt-4 flex justify-end">
+        <Link to="/sync" className="button button-secondary">
+          {t("settings.syncOpen")}
+        </Link>
+      </div>
+    </section>
   );
 }

@@ -23,13 +23,15 @@ use core_domain::{
     CategoryGroupValidationError, CategoryId, CategoryKind, CategoryRepository,
     CategoryValidationError, Counterparty, CounterpartyId, CounterpartyKind,
     CounterpartyRepository, CounterpartyValidationError, CurrencyScalePolicy,
-    LedgerSettingsRepository, LedgerTag, TagId, TagRepository, TagValidationError,
+    LedgerSettingsRepository, LedgerTag, SyncEntity, SyncOperationType, TagId, TagRepository,
+    TagValidationError,
 };
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
 use crate::clock::{SystemClock, Uuidv7Source};
 use crate::error::MasterDataError;
+use crate::sync::queue::ChangeQueue;
 
 /// The repositories a master-data operation needs.
 ///
@@ -43,6 +45,7 @@ pub trait MasterDataStore:
     + CounterpartyRepository
     + AccountSetupRepository
     + LedgerSettingsRepository
+    + core_domain::SyncRepository
 {
 }
 
@@ -55,6 +58,7 @@ impl<T> MasterDataStore for T where
         + CounterpartyRepository
         + AccountSetupRepository
         + LedgerSettingsRepository
+        + core_domain::SyncRepository
 {
 }
 
@@ -368,6 +372,7 @@ pub fn load(store: &impl MasterDataStore) -> Result<MasterData, MasterDataError>
 pub fn create_account(
     store: &impl MasterDataStore,
     input: CreateAccountInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<AccountEntry, MasterDataError> {
     ensure_initialized(store)?;
     let currency = CurrencyScalePolicy::v1()
@@ -399,7 +404,22 @@ pub fn create_account(
                 opening_balance_text: input.opening_balance_text,
             })
             .map_err(map_application_error)?;
-    Ok(account_entry(&outcome.account))
+    let entry = account_entry(&outcome.account);
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::Account(outcome.account),
+            SyncOperationType::Upsert,
+        );
+        if let Some(opening_balance) = outcome.opening_balance {
+            queue.record(
+                store,
+                &SyncEntity::Transaction(opening_balance),
+                SyncOperationType::Upsert,
+            );
+        }
+    }
+    Ok(entry)
 }
 
 /// Updates an account without changing its currency.
@@ -411,6 +431,7 @@ pub fn create_account(
 pub fn update_account(
     store: &impl MasterDataStore,
     input: UpdateAccountInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<AccountEntry, MasterDataError> {
     ensure_initialized(store)?;
     let existing = store
@@ -434,7 +455,15 @@ pub fn update_account(
             options,
         })
         .map_err(map_application_error)?;
-    Ok(account_entry(&account))
+    let entry = account_entry(&account);
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::Account(account),
+            SyncOperationType::Upsert,
+        );
+    }
+    Ok(entry)
 }
 
 /// Creates an account group.
@@ -445,6 +474,7 @@ pub fn update_account(
 pub fn create_account_group(
     store: &impl MasterDataStore,
     input: CreateAccountGroupInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<AccountGroupEntry, MasterDataError> {
     ensure_initialized(store)?;
     let sort_order = next_sort_order(
@@ -459,7 +489,15 @@ pub fn create_account_group(
             sort_order,
         })
         .map_err(map_application_error)?;
-    Ok(account_group_entry(&group))
+    let entry = account_group_entry(&group);
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::AccountGroup(group),
+            SyncOperationType::Upsert,
+        );
+    }
+    Ok(entry)
 }
 
 /// Updates an account group.
@@ -471,6 +509,7 @@ pub fn create_account_group(
 pub fn update_account_group(
     store: &impl MasterDataStore,
     input: UpdateAccountGroupInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<AccountGroupEntry, MasterDataError> {
     ensure_initialized(store)?;
     let existing = store
@@ -484,7 +523,15 @@ pub fn update_account_group(
             is_archived: input.is_archived,
         })
         .map_err(map_application_error)?;
-    Ok(account_group_entry(&group))
+    let entry = account_group_entry(&group);
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::AccountGroup(group),
+            SyncOperationType::Upsert,
+        );
+    }
+    Ok(entry)
 }
 
 /// Creates a category group.
@@ -495,6 +542,7 @@ pub fn update_account_group(
 pub fn create_category_group(
     store: &impl MasterDataStore,
     input: CreateCategoryGroupInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<CategoryGroupEntry, MasterDataError> {
     ensure_initialized(store)?;
     let sort_order = next_sort_order(
@@ -511,7 +559,15 @@ pub fn create_category_group(
             sort_order,
         })
         .map_err(map_application_error)?;
-    Ok(category_group_entry(&group))
+    let entry = category_group_entry(&group);
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::CategoryGroup(group),
+            SyncOperationType::Upsert,
+        );
+    }
+    Ok(entry)
 }
 
 /// Updates a category group. Its kind never changes.
@@ -523,6 +579,7 @@ pub fn create_category_group(
 pub fn update_category_group(
     store: &impl MasterDataStore,
     input: UpdateCategoryGroupInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<CategoryGroupEntry, MasterDataError> {
     ensure_initialized(store)?;
     let existing = store
@@ -536,7 +593,15 @@ pub fn update_category_group(
             is_archived: input.is_archived,
         })
         .map_err(map_application_error)?;
-    Ok(category_group_entry(&group))
+    let entry = category_group_entry(&group);
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::CategoryGroup(group),
+            SyncOperationType::Upsert,
+        );
+    }
+    Ok(entry)
 }
 
 /// Creates a leaf category.
@@ -549,6 +614,7 @@ pub fn update_category_group(
 pub fn create_category(
     store: &impl MasterDataStore,
     input: CreateCategoryInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<CategoryEntry, MasterDataError> {
     ensure_initialized(store)?;
     let sort_order = next_sort_order(
@@ -566,7 +632,15 @@ pub fn create_category(
             sort_order,
         })
         .map_err(map_application_error)?;
-    Ok(category_entry(&category))
+    let entry = category_entry(&category);
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::Category(category),
+            SyncOperationType::Upsert,
+        );
+    }
+    Ok(entry)
 }
 
 /// Updates a leaf category. Its kind never changes.
@@ -580,6 +654,7 @@ pub fn create_category(
 pub fn update_category(
     store: &impl MasterDataStore,
     input: UpdateCategoryInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<CategoryEntry, MasterDataError> {
     ensure_initialized(store)?;
     let existing = store
@@ -594,7 +669,15 @@ pub fn update_category(
             is_archived: input.is_archived,
         })
         .map_err(map_application_error)?;
-    Ok(category_entry(&category))
+    let entry = category_entry(&category);
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::Category(category),
+            SyncOperationType::Upsert,
+        );
+    }
+    Ok(entry)
 }
 
 /// Creates a tag.
@@ -606,6 +689,7 @@ pub fn update_category(
 pub fn create_tag(
     store: &impl MasterDataStore,
     input: CreateTagInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<TagEntry, MasterDataError> {
     ensure_initialized(store)?;
     let sort_order = next_sort_order(store.tags(true)?.iter().map(|tag| tag.options().sort_order));
@@ -617,7 +701,11 @@ pub fn create_tag(
             sort_order,
         })
         .map_err(map_application_error)?;
-    Ok(tag_entry(&tag))
+    let entry = tag_entry(&tag);
+    if let Some(queue) = queue {
+        queue.record(store, &SyncEntity::Tag(tag), SyncOperationType::Upsert);
+    }
+    Ok(entry)
 }
 
 /// Updates a tag.
@@ -629,6 +717,7 @@ pub fn create_tag(
 pub fn update_tag(
     store: &impl MasterDataStore,
     input: UpdateTagInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<TagEntry, MasterDataError> {
     ensure_initialized(store)?;
     let existing = store
@@ -644,7 +733,11 @@ pub fn update_tag(
             is_archived: input.is_archived,
         })
         .map_err(map_application_error)?;
-    Ok(tag_entry(&tag))
+    let entry = tag_entry(&tag);
+    if let Some(queue) = queue {
+        queue.record(store, &SyncEntity::Tag(tag), SyncOperationType::Upsert);
+    }
+    Ok(entry)
 }
 
 /// Creates a counterparty.
@@ -655,6 +748,7 @@ pub fn update_tag(
 pub fn create_counterparty(
     store: &impl MasterDataStore,
     input: CreateCounterpartyInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<CounterpartyEntry, MasterDataError> {
     ensure_initialized(store)?;
     let sort_order = next_sort_order(
@@ -670,7 +764,15 @@ pub fn create_counterparty(
             sort_order,
         })
         .map_err(map_application_error)?;
-    Ok(counterparty_entry(&counterparty))
+    let entry = counterparty_entry(&counterparty);
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::Counterparty(counterparty),
+            SyncOperationType::Upsert,
+        );
+    }
+    Ok(entry)
 }
 
 /// Updates a counterparty.
@@ -682,6 +784,7 @@ pub fn create_counterparty(
 pub fn update_counterparty(
     store: &impl MasterDataStore,
     input: UpdateCounterpartyInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<CounterpartyEntry, MasterDataError> {
     ensure_initialized(store)?;
     let existing = store
@@ -696,7 +799,15 @@ pub fn update_counterparty(
             is_archived: input.is_archived,
         })
         .map_err(map_application_error)?;
-    Ok(counterparty_entry(&counterparty))
+    let entry = counterparty_entry(&counterparty);
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::Counterparty(counterparty),
+            SyncOperationType::Upsert,
+        );
+    }
+    Ok(entry)
 }
 
 fn ensure_initialized(store: &impl LedgerSettingsRepository) -> Result<(), MasterDataError> {
@@ -860,6 +971,7 @@ mod tests {
                 color_hex: "#112233".to_string(),
                 description: None,
             },
+            None,
         )
         .unwrap()
     }
@@ -871,6 +983,7 @@ mod tests {
                 kind: CounterpartyKind::HouseholdMember,
                 name: name.to_string(),
             },
+            None,
         )
         .unwrap()
     }
@@ -881,6 +994,7 @@ mod tests {
             CreateAccountGroupInput {
                 name: name.to_string(),
             },
+            None,
         )
         .unwrap()
     }
@@ -896,6 +1010,7 @@ mod tests {
                 name: name.to_string(),
                 kind,
             },
+            None,
         )
         .unwrap()
     }
@@ -913,6 +1028,7 @@ mod tests {
                 kind,
                 group_id: group_id.map(|id| id.to_string()),
             },
+            None,
         )
         .unwrap()
     }
@@ -932,6 +1048,7 @@ mod tests {
                 is_hidden: false,
                 is_included_in_net_worth: true,
             },
+            None,
         )
         .unwrap()
     }
@@ -980,6 +1097,7 @@ mod tests {
                 is_hidden: false,
                 is_included_in_net_worth: true,
             },
+            None,
         )
         .unwrap();
 
@@ -1005,6 +1123,7 @@ mod tests {
                 is_included_in_net_worth: true,
                 is_archived: true,
             },
+            None,
         )
         .unwrap();
 
@@ -1029,6 +1148,7 @@ mod tests {
                 name: "Bank".to_string(),
                 is_archived: true,
             },
+            None,
         )
         .unwrap();
 
@@ -1047,6 +1167,7 @@ mod tests {
                     is_included_in_net_worth: true,
                     is_archived: false,
                 },
+                None
             )
             .unwrap_err(),
             MasterDataError::ArchivedGroup
@@ -1073,6 +1194,7 @@ mod tests {
                     kind: CategoryKind::Income,
                     group_id: Some(essentials.id.to_string()),
                 },
+                None
             )
             .unwrap_err(),
             MasterDataError::KindMismatch
@@ -1086,6 +1208,7 @@ mod tests {
                 group_id: None,
                 is_archived: false,
             },
+            None,
         )
         .unwrap();
         assert_eq!(ungrouped.group_id, None);
@@ -1097,6 +1220,7 @@ mod tests {
                 name: "Essentials".to_string(),
                 is_archived: true,
             },
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -1107,6 +1231,7 @@ mod tests {
                     kind: CategoryKind::Expense,
                     group_id: Some(essentials.id.to_string()),
                 },
+                None
             )
             .unwrap_err(),
             MasterDataError::ArchivedGroup
@@ -1123,6 +1248,7 @@ mod tests {
                 color_hex: "#abc123".to_string(),
                 description: Some("  Trips  ".to_string()),
             },
+            None,
         )
         .unwrap();
         assert_eq!(travel.name, "Travel");
@@ -1138,6 +1264,7 @@ mod tests {
                 description: None,
                 is_archived: true,
             },
+            None,
         )
         .unwrap();
         assert!(updated.is_archived);
@@ -1151,6 +1278,7 @@ mod tests {
                     color_hex: "red".to_string(),
                     description: None,
                 },
+                None
             )
             .unwrap_err(),
             MasterDataError::InvalidColor
@@ -1163,6 +1291,7 @@ mod tests {
                     color_hex: "#112233".to_string(),
                     description: None,
                 },
+                None
             )
             .unwrap_err(),
             MasterDataError::InvalidName
@@ -1182,6 +1311,7 @@ mod tests {
                 name: "Alex Chen".to_string(),
                 is_archived: true,
             },
+            None,
         )
         .unwrap();
 
@@ -1203,6 +1333,7 @@ mod tests {
                 name: "Bank accounts".to_string(),
                 is_archived: true,
             },
+            None,
         )
         .unwrap();
 
@@ -1229,6 +1360,7 @@ mod tests {
                     is_hidden: false,
                     is_included_in_net_worth: true,
                 },
+                None
             )
             .unwrap_err(),
             MasterDataError::InvalidReference
@@ -1243,6 +1375,7 @@ mod tests {
                     description: None,
                     is_archived: false,
                 },
+                None
             )
             .unwrap_err(),
             MasterDataError::InvalidReference
@@ -1269,6 +1402,7 @@ mod tests {
                     is_included_in_net_worth: true,
                     is_archived: false,
                 },
+                None
             )
             .unwrap_err(),
             MasterDataError::NotFound
@@ -1294,6 +1428,7 @@ mod tests {
                     is_hidden: false,
                     is_included_in_net_worth: true,
                 },
+                None
             )
             .unwrap_err(),
             MasterDataError::InvalidAmount
@@ -1313,6 +1448,7 @@ mod tests {
                     is_hidden: false,
                     is_included_in_net_worth: true,
                 },
+                None
             )
             .unwrap_err(),
             MasterDataError::InvalidCurrency
@@ -1332,6 +1468,7 @@ mod tests {
                     color_hex: "#112233".to_string(),
                     description: None,
                 },
+                None
             )
             .unwrap_err(),
             MasterDataError::NotInitialized

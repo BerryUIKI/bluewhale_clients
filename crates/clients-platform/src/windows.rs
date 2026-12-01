@@ -34,6 +34,20 @@ impl KeyProtector for WindowsKeyProtector {
             .try_into()
             .map_err(|_| KeyProtectionError::Failed)
     }
+
+    fn protect_bytes(&self, context: &str, bytes: &[u8]) -> Result<Vec<u8>, KeyProtectionError> {
+        let entropy = entropy(context);
+        protect_blob(bytes, &entropy)
+    }
+
+    fn unprotect_bytes(
+        &self,
+        context: &str,
+        protected: &[u8],
+    ) -> Result<Vec<u8>, KeyProtectionError> {
+        let entropy = entropy(context);
+        unprotect_blob(protected, &entropy)
+    }
 }
 
 fn entropy(context: &str) -> Vec<u8> {

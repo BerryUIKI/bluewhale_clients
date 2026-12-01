@@ -266,6 +266,108 @@ export const commands = {
 	 *  quote or date, or when no ledger is open.
 	 */
 	exchangeRateSet: (request: ExchangeRateSetRequestDto, options?: InvokeOptions) => typedError<ExchangeRateDto, CommandError_Serialize>(__TAURI_INVOKE("exchange_rate_set", { request }, options)),
+	/**
+	 *  Returns the sync state of this device and the open ledger.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when the state cannot be read.
+	 */
+	syncStatus: (options?: InvokeOptions) => typedError<SyncStatusDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("sync_status", undefined, options)),
+	/**
+	 *  Stores the sync server address for this device.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] for an insecure address or an unreadable state.
+	 */
+	syncConfigure: (request: SyncConfigureRequestDto, options?: InvokeOptions) => typedError<SyncStatusDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("sync_configure", { request }, options)),
+	/**
+	 *  Requests a magic link for the configured server.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when the server is not configured, the email is
+	 *  invalid, or the request fails.
+	 */
+	syncRequestMagicLink: (request: SyncMagicLinkRequestDto, options?: InvokeOptions) => typedError<SyncStatusDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("sync_request_magic_link", { request }, options)),
+	/**
+	 *  Completes sign-in with a pasted email link or token.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] for an unusable link, a network failure, or a
+	 *  rejected device registration.
+	 */
+	syncVerify: (request: SyncVerifyRequestDto, options?: InvokeOptions) => typedError<SyncStatusDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("sync_verify", { request }, options)),
+	/**
+	 *  Signs out and removes the stored session tokens.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when the stored session cannot be removed.
+	 */
+	syncSignOut: (options?: InvokeOptions) => typedError<SyncStatusDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("sync_sign_out", undefined, options)),
+	/**
+	 *  Enables sync for the open ledger, queues existing data, and syncs once.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when not signed in, the ledger is registered to
+	 *  another device, or the requests fail.
+	 */
+	syncEnableLedger: (options?: InvokeOptions) => typedError<SyncStatusDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("sync_enable_ledger", undefined, options)),
+	/**
+	 *  Pushes local changes, pulls remote ones, and acknowledges the cursor.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when sync is not enabled, the server is unreachable,
+	 *  or a request is rejected.
+	 */
+	syncNow: (options?: InvokeOptions) => typedError<SyncOutcomeDto, CommandError_Serialize>(__TAURI_INVOKE("sync_now", undefined, options)),
+	/**
+	 *  Lists the conflicts of the open ledger.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when no ledger is open or a read fails.
+	 */
+	syncConflicts: (options?: InvokeOptions) => typedError<SyncConflictDto_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("sync_conflicts", undefined, options)),
+	/**
+	 *  Resolves a conflict and returns the refreshed queue.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when the conflict is missing, already resolved, or
+	 *  the store fails.
+	 */
+	syncResolveConflict: (request: SyncResolveRequestDto, options?: InvokeOptions) => typedError<SyncConflictDto_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("sync_resolve_conflict", { request }, options)),
+	/**
+	 *  Lists the devices of the signed-in account.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when not signed in or the request fails.
+	 */
+	syncDevices: (options?: InvokeOptions) => typedError<SyncDeviceDto_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("sync_devices", undefined, options)),
+	/**
+	 *  Revokes a device and rotates the ledger key when another device is revoked.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when not signed in, the request fails, or a key
+	 *  cannot be rotated.
+	 */
+	syncRevokeDevice: (request: SyncRevokeRequestDto, options?: InvokeOptions) => typedError<SyncStatusDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("sync_revoke_device", { request }, options)),
+	/**
+	 *  Queues entities that were saved locally but never recorded.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when sync is not enabled or a store read fails.
+	 */
+	syncRepairQueue: (options?: InvokeOptions) => typedError<SyncStatusDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("sync_repair_queue", undefined, options)),
 };
 
 /* Types */
@@ -1171,6 +1273,219 @@ export type RemovedLedgerDto = {
 	id: string,
 	/**  The directory that still holds the database and key files. */
 	dataPath: string,
+};
+
+/**  The request to store the server address. */
+export type SyncConfigureRequestDto = {
+	/**  The sync server base URL. */
+	serverUrl: string,
+};
+
+/**  One conflict. */
+export type SyncConflictDto = SyncConflictDto_Serialize | SyncConflictDto_Deserialize;
+
+/**  One conflict. */
+export type SyncConflictDto_Deserialize = {
+	/**  The conflict identity. */
+	id: string,
+	/**  The entity kind. */
+	entityType: SyncEntityTypeDto,
+	/**  A readable label decoded from the losing local aggregate. */
+	entityLabel?: string | null,
+	/**  The local revision at detection. */
+	localRevision: string,
+	/**  The remote operation's base revision. */
+	remoteBaseRevision: string,
+	/**  When the conflict was detected, as an RFC 3339 instant. */
+	detectedAt?: string | null,
+	/**  Whether and how the conflict was resolved. */
+	resolution?: SyncResolutionDto | null,
+	/**  When the conflict was resolved, as an RFC 3339 instant. */
+	resolvedAt?: string | null,
+};
+
+/**  One conflict. */
+export type SyncConflictDto_Serialize = {
+	/**  The conflict identity. */
+	id: string,
+	/**  The entity kind. */
+	entityType: SyncEntityTypeDto,
+	/**  A readable label decoded from the losing local aggregate. */
+	entityLabel: string | null,
+	/**  The local revision at detection. */
+	localRevision: string,
+	/**  The remote operation's base revision. */
+	remoteBaseRevision: string,
+	/**  When the conflict was detected, as an RFC 3339 instant. */
+	detectedAt: string | null,
+	/**  Whether and how the conflict was resolved. */
+	resolution: SyncResolutionDto | null,
+	/**  When the conflict was resolved, as an RFC 3339 instant. */
+	resolvedAt: string | null,
+};
+
+/**  One registered device. */
+export type SyncDeviceDto = SyncDeviceDto_Serialize | SyncDeviceDto_Deserialize;
+
+/**  One registered device. */
+export type SyncDeviceDto_Deserialize = {
+	/**  The device identity. */
+	id: string,
+	/**  The user-visible name. */
+	name: string,
+	/**  The platform, `windows` or `android`. */
+	platform: string,
+	/**  Whether the device is revoked. */
+	revoked: boolean,
+	/**  When the device was registered. */
+	registeredAt: string,
+	/**  When the device was revoked. */
+	revokedAt?: string | null,
+	/**  Whether this is the device in use. */
+	isCurrent: boolean,
+};
+
+/**  One registered device. */
+export type SyncDeviceDto_Serialize = {
+	/**  The device identity. */
+	id: string,
+	/**  The user-visible name. */
+	name: string,
+	/**  The platform, `windows` or `android`. */
+	platform: string,
+	/**  Whether the device is revoked. */
+	revoked: boolean,
+	/**  When the device was registered. */
+	registeredAt: string,
+	/**  When the device was revoked. */
+	revokedAt: string | null,
+	/**  Whether this is the device in use. */
+	isCurrent: boolean,
+};
+
+/**  The synchronized entity kinds. */
+export type SyncEntityTypeDto = 
+/**  An account. */
+"account" | 
+/**  An account group. */
+"account_group" | 
+/**  A leaf category. */
+"category" | 
+/**  A category group. */
+"category_group" | 
+/**  A counterparty. */
+"counterparty" | 
+/**  An exchange-rate revision. */
+"exchange_rate" | 
+/**  The ledger profile. */
+"ledger_profile" | 
+/**  The ledger settings. */
+"ledger_settings" | 
+/**  A transaction note preset. */
+"note_preset" | 
+/**  A reconciliation flag. */
+"reconciliation_flag" | 
+/**  A tag. */
+"tag" | 
+/**  A transaction. */
+"transaction";
+
+/**  The request to send a magic link. */
+export type SyncMagicLinkRequestDto = {
+	/**  The account email address. */
+	email: string,
+};
+
+/**  A sync run's result. */
+export type SyncOutcomeDto = {
+	/**  Operations accepted by the server. */
+	pushed: number,
+	/**  Remote operations applied locally. */
+	pulled: number,
+	/**  Remote operations already reflected locally. */
+	skipped: number,
+	/**  Unresolved conflicts after the run. */
+	conflicts: number,
+	/**  The ledger cursor after the run. */
+	cursor: string,
+};
+
+/**  Which side of a conflict to keep. */
+export type SyncResolutionDto = 
+/**  Keep the local aggregate. */
+"local" | 
+/**  Keep the aggregate the server applied. */
+"remote";
+
+/**  The request to resolve a conflict. */
+export type SyncResolveRequestDto = {
+	/**  The conflict identity. */
+	conflictId: string,
+	/**  The side to keep. */
+	resolution: SyncResolutionDto,
+};
+
+/**  The request to revoke a device. */
+export type SyncRevokeRequestDto = {
+	/**  The device identity. */
+	deviceId: string,
+};
+
+/**  The sync state of this device and the open ledger. */
+export type SyncStatusDto = SyncStatusDto_Serialize | SyncStatusDto_Deserialize;
+
+/**  The sync state of this device and the open ledger. */
+export type SyncStatusDto_Deserialize = {
+	/**  Whether a server address is configured. */
+	configured: boolean,
+	/**  Whether an account session is stored. */
+	signedIn: boolean,
+	/**  The signed-in email. */
+	email?: string | null,
+	/**  The configured server address. */
+	serverUrl?: string | null,
+	/**  The device name registered with the server. */
+	deviceName?: string | null,
+	/**  Whether sync is enabled for the open ledger. */
+	ledgerEnabled: boolean,
+	/**  Operations waiting to be pushed. */
+	pending: number,
+	/**  Unresolved conflicts. */
+	conflicts: number,
+	/**  The last successful sync as an RFC 3339 instant. */
+	lastSyncAt?: string | null,
+	/**  The message key of the last failure, when one is pending. */
+	lastError?: string | null,
+};
+
+/**  The sync state of this device and the open ledger. */
+export type SyncStatusDto_Serialize = {
+	/**  Whether a server address is configured. */
+	configured: boolean,
+	/**  Whether an account session is stored. */
+	signedIn: boolean,
+	/**  The signed-in email. */
+	email: string | null,
+	/**  The configured server address. */
+	serverUrl: string | null,
+	/**  The device name registered with the server. */
+	deviceName: string | null,
+	/**  Whether sync is enabled for the open ledger. */
+	ledgerEnabled: boolean,
+	/**  Operations waiting to be pushed. */
+	pending: number,
+	/**  Unresolved conflicts. */
+	conflicts: number,
+	/**  The last successful sync as an RFC 3339 instant. */
+	lastSyncAt: string | null,
+	/**  The message key of the last failure, when one is pending. */
+	lastError: string | null,
+};
+
+/**  The request to complete sign-in. */
+export type SyncVerifyRequestDto = {
+	/**  The pasted email link or token. */
+	link: string,
 };
 
 /**  A request to create a tag. */

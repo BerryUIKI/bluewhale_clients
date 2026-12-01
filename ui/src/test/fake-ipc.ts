@@ -32,6 +32,15 @@ import type {
   MasterDataDto,
   MoneyDto,
   RemovedLedgerDto,
+  SyncConflictDto,
+  SyncConfigureRequestDto,
+  SyncDeviceDto,
+  SyncMagicLinkRequestDto,
+  SyncOutcomeDto,
+  SyncResolveRequestDto,
+  SyncRevokeRequestDto,
+  SyncStatusDto,
+  SyncVerifyRequestDto,
   TagCreateRequestDto,
   TagDto,
   TagUpdateRequestDto,
@@ -66,6 +75,15 @@ export interface FakeState {
   settingsError: Error | null;
   lastTimeZoneConfirmed: boolean | null;
   lastRateRequest: ExchangeRateSetRequestDto | null;
+  syncStatus: SyncStatusDto | null;
+  syncStatusError: Error | null;
+  syncActionError: Error | null;
+  syncConflicts: SyncConflictDto[];
+  syncDevices: SyncDeviceDto[];
+  syncOutcome: SyncOutcomeDto | null;
+  lastMagicEmail: string | null;
+  lastVerifiedLink: string | null;
+  lastRevokedDevice: string | null;
 }
 
 export interface FakeIpc {
@@ -196,6 +214,53 @@ export function exchangeRateData(
   };
 }
 
+/** Builds a sync status with defaults for tests. */
+export function syncStatusData(overrides: Partial<SyncStatusDto> = {}): SyncStatusDto {
+  return {
+    configured: false,
+    signedIn: false,
+    email: null,
+    serverUrl: null,
+    deviceName: null,
+    ledgerEnabled: false,
+    pending: 0,
+    conflicts: 0,
+    lastSyncAt: null,
+    lastError: null,
+    ...overrides,
+  };
+}
+
+/** Builds a sync conflict with defaults for tests. */
+export function syncConflictData(
+  overrides: Partial<SyncConflictDto> & { id: string },
+): SyncConflictDto {
+  return {
+    entityType: "transaction",
+    entityLabel: null,
+    localRevision: "2",
+    remoteBaseRevision: "1",
+    detectedAt: "2026-12-01T04:00:00Z",
+    resolution: null,
+    resolvedAt: null,
+    ...overrides,
+  };
+}
+
+/** Builds a device with defaults for tests. */
+export function syncDeviceData(
+  overrides: Partial<SyncDeviceDto> & { id: string; name: string },
+): SyncDeviceDto {
+  return {
+    platform: "windows",
+    revoked: false,
+    registeredAt: "2026-12-01T03:00:00Z",
+    revokedAt: null,
+    isCurrent: false,
+    ...overrides,
+  };
+}
+
 /** An in-memory IPC client for the interface tests. */
 export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
   const state: FakeState = {
@@ -219,6 +284,15 @@ export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
     settingsError: null,
     lastTimeZoneConfirmed: null,
     lastRateRequest: null,
+    syncStatus: null,
+    syncStatusError: null,
+    syncActionError: null,
+    syncConflicts: [],
+    syncDevices: [],
+    syncOutcome: null,
+    lastMagicEmail: null,
+    lastVerifiedLink: null,
+    lastRevokedDevice: null,
     ...initial,
   };
 
@@ -797,6 +871,121 @@ export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
       };
       state.settings = { ...current, exchangeRates: [rate, ...replaced] };
       return rate;
+    },
+    syncStatus: async () => {
+      if (state.syncStatusError) {
+        throw state.syncStatusError;
+      }
+      if (state.syncStatus === null) {
+        state.syncStatus = syncStatusData();
+      }
+      return { ...state.syncStatus };
+    },
+    syncConfigure: async (request: SyncConfigureRequestDto) => {
+      if (state.syncActionError) {
+        throw state.syncActionError;
+      }
+      const current = state.syncStatus ?? syncStatusData();
+      state.syncStatus = { ...current, configured: true, serverUrl: request.serverUrl };
+      return { ...state.syncStatus };
+    },
+    syncRequestMagicLink: async (request: SyncMagicLinkRequestDto) => {
+      if (state.syncActionError) {
+        throw state.syncActionError;
+      }
+      state.lastMagicEmail = request.email;
+      const current = state.syncStatus ?? syncStatusData();
+      state.syncStatus = { ...current, configured: true };
+      return { ...state.syncStatus };
+    },
+    syncVerify: async (request: SyncVerifyRequestDto) => {
+      if (state.syncActionError) {
+        throw state.syncActionError;
+      }
+      state.lastVerifiedLink = request.link;
+      const current = state.syncStatus ?? syncStatusData();
+      state.syncStatus = {
+        ...current,
+        configured: true,
+        signedIn: true,
+        email: current.email ?? "owner@example.invalid",
+        deviceName: current.deviceName ?? "Studio",
+      };
+      return { ...state.syncStatus };
+    },
+    syncSignOut: async () => {
+      if (state.syncActionError) {
+        throw state.syncActionError;
+      }
+      const current = state.syncStatus ?? syncStatusData();
+      state.syncStatus = { ...current, signedIn: false, email: null };
+      return { ...state.syncStatus };
+    },
+    syncEnableLedger: async () => {
+      if (state.syncActionError) {
+        throw state.syncActionError;
+      }
+      requireLedger();
+      const current = state.syncStatus ?? syncStatusData();
+      state.syncStatus = {
+        ...current,
+        configured: true,
+        signedIn: true,
+        ledgerEnabled: true,
+      };
+      return { ...state.syncStatus };
+    },
+    syncNow: async (): Promise<SyncOutcomeDto> => {
+      if (state.syncActionError) {
+        throw state.syncActionError;
+      }
+      requireLedger();
+      const outcome = state.syncOutcome ?? {
+        pushed: 0,
+        pulled: 0,
+        skipped: 0,
+        conflicts: 0,
+        cursor: "0",
+      };
+      const current = state.syncStatus ?? syncStatusData();
+      state.syncStatus = {
+        ...current,
+        lastSyncAt: "2026-12-01T05:00:00Z",
+        lastError: null,
+        pending: 0,
+      };
+      return outcome;
+    },
+    syncConflicts: async () => state.syncConflicts.map((conflict) => ({ ...conflict })),
+    syncResolveConflict: async (request: SyncResolveRequestDto) => {
+      if (state.syncActionError) {
+        throw state.syncActionError;
+      }
+      state.syncConflicts = state.syncConflicts.map((conflict) =>
+        conflict.id === request.conflictId
+          ? { ...conflict, resolution: request.resolution }
+          : conflict,
+      );
+      return state.syncConflicts.map((conflict) => ({ ...conflict }));
+    },
+    syncDevices: async () => state.syncDevices.map((device) => ({ ...device })),
+    syncRevokeDevice: async (request: SyncRevokeRequestDto) => {
+      if (state.syncActionError) {
+        throw state.syncActionError;
+      }
+      state.lastRevokedDevice = request.deviceId;
+      state.syncDevices = state.syncDevices.map((device) =>
+        device.id === request.deviceId ? { ...device, revoked: true } : device,
+      );
+      return { ...(state.syncStatus ?? syncStatusData()) };
+    },
+    syncRepairQueue: async () => {
+      if (state.syncActionError) {
+        throw state.syncActionError;
+      }
+      const current = state.syncStatus ?? syncStatusData();
+      state.syncStatus = { ...current, lastError: null };
+      return { ...state.syncStatus };
     },
   };
 

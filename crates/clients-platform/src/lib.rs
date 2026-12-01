@@ -32,6 +32,26 @@ pub trait KeyProtector: Send + Sync {
     /// Returns [`KeyProtectionError`] when the blob is corrupt, belongs to
     /// another user or machine, or was protected for another context.
     fn unprotect(&self, context: &str, protected: &[u8]) -> Result<[u8; 32], KeyProtectionError>;
+
+    /// Protects arbitrary bytes for storage, such as sync tokens or device
+    /// identity material.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KeyProtectionError`] when the platform refuses the request.
+    fn protect_bytes(&self, context: &str, bytes: &[u8]) -> Result<Vec<u8>, KeyProtectionError>;
+
+    /// Unprotects stored bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KeyProtectionError`] when the blob is corrupt, belongs to
+    /// another user or machine, or was protected for another context.
+    fn unprotect_bytes(
+        &self,
+        context: &str,
+        protected: &[u8],
+    ) -> Result<Vec<u8>, KeyProtectionError>;
 }
 
 /// A key could not be protected or unprotected.

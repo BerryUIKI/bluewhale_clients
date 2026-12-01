@@ -45,6 +45,15 @@ import type {
   TransactionListDto,
   TransactionQueryRequestDto,
   TransactionUpdateRequestDto,
+  SyncConfigureRequestDto,
+  SyncConflictDto,
+  SyncDeviceDto,
+  SyncMagicLinkRequestDto,
+  SyncOutcomeDto,
+  SyncResolveRequestDto,
+  SyncRevokeRequestDto,
+  SyncStatusDto,
+  SyncVerifyRequestDto,
 } from "./bindings";
 
 export type {
@@ -106,6 +115,17 @@ export type {
   TransactionQueryRequestDto,
   TransactionScopeDto,
   TransactionUpdateRequestDto,
+  SyncConfigureRequestDto,
+  SyncConflictDto,
+  SyncDeviceDto,
+  SyncEntityTypeDto,
+  SyncMagicLinkRequestDto,
+  SyncOutcomeDto,
+  SyncResolutionDto,
+  SyncResolveRequestDto,
+  SyncRevokeRequestDto,
+  SyncStatusDto,
+  SyncVerifyRequestDto,
 } from "./bindings";
 
 /** The shape a command binding resolves to in result mode. */
@@ -334,4 +354,64 @@ export function settingsUpdate(
 /** Records a manual exchange rate to the reporting currency. */
 export function exchangeRateSet(request: ExchangeRateSetRequestDto): Promise<ExchangeRateDto> {
   return call(() => commands.exchangeRateSet(request));
+}
+
+/** Returns the sync state of this device and the open ledger. */
+export function syncStatus(): Promise<SyncStatusDto> {
+  return call(() => commands.syncStatus());
+}
+
+/** Stores the sync server address for this device. */
+export function syncConfigure(request: SyncConfigureRequestDto): Promise<SyncStatusDto> {
+  return call(() => commands.syncConfigure(request));
+}
+
+/** Requests a magic link for the configured server. */
+export function syncRequestMagicLink(request: SyncMagicLinkRequestDto): Promise<SyncStatusDto> {
+  return call(() => commands.syncRequestMagicLink(request));
+}
+
+/** Completes sign-in with a pasted email link or token. */
+export function syncVerify(request: SyncVerifyRequestDto): Promise<SyncStatusDto> {
+  return call(() => commands.syncVerify(request));
+}
+
+/** Signs out and removes the stored session tokens. */
+export function syncSignOut(): Promise<SyncStatusDto> {
+  return call(() => commands.syncSignOut());
+}
+
+/** Enables sync for the open ledger and syncs once. */
+export function syncEnableLedger(): Promise<SyncStatusDto> {
+  return call(() => commands.syncEnableLedger());
+}
+
+/** Pushes local changes, pulls remote ones, and acknowledges the cursor. */
+export function syncNow(): Promise<SyncOutcomeDto> {
+  return call(() => commands.syncNow());
+}
+
+/** Lists the conflicts of the open ledger. */
+export function syncConflicts(): Promise<SyncConflictDto[]> {
+  return call(() => commands.syncConflicts());
+}
+
+/** Resolves a conflict and returns the refreshed queue. */
+export function syncResolveConflict(request: SyncResolveRequestDto): Promise<SyncConflictDto[]> {
+  return call(() => commands.syncResolveConflict(request));
+}
+
+/** Lists the devices of the signed-in account. */
+export function syncDevices(): Promise<SyncDeviceDto[]> {
+  return call(() => commands.syncDevices());
+}
+
+/** Revokes a device. */
+export function syncRevokeDevice(request: SyncRevokeRequestDto): Promise<SyncStatusDto> {
+  return call(() => commands.syncRevokeDevice(request));
+}
+
+/** Queues entities that were saved locally but never recorded. */
+export function syncRepairQueue(): Promise<SyncStatusDto> {
+  return call(() => commands.syncRepairQueue());
 }

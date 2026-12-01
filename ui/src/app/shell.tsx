@@ -3,11 +3,13 @@ import { NavLink, Outlet } from "react-router-dom";
 import { BrandMark } from "../components/brand-mark";
 import { LedgerSwitcher } from "../features/ledgers/ledger-switcher";
 import { useGlobalShortcuts } from "../lib/shortcuts";
+import { useSyncOnOpen } from "../lib/sync-queries";
 
 /** The application frame: navigation, ledger switcher, and the routed page. */
 export function AppShell() {
   const { t } = useTranslation();
   useGlobalShortcuts();
+  useSyncOnOpen();
 
   return (
     <div className="min-h-screen">
@@ -33,6 +35,7 @@ export function AppShell() {
             <NavItem to="/tags" label={t("shell.tags")} />
             <NavItem to="/counterparties" label={t("shell.counterparties")} />
             <NavItem to="/ledgers" label={t("shell.ledgers")} />
+            <NavItem to="/sync" label={t("shell.sync")} />
             <NavItem to="/settings" label={t("shell.settings")} />
           </nav>
           <p className="mt-auto hidden px-5 py-6 text-xs text-muted md:block">

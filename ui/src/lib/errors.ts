@@ -76,6 +76,22 @@ const KNOWN_MESSAGE_KEYS: ReadonlySet<string> = new Set([
   "errors.settings_quote",
   "errors.settings_effective_date",
   "errors.settings_internal",
+  "errors.sync_no_ledger",
+  "errors.sync_not_configured",
+  "errors.sync_not_signed_in",
+  "errors.sync_auth_expired",
+  "errors.sync_not_enabled",
+  "errors.sync_registered_elsewhere",
+  "errors.sync_server_url",
+  "errors.sync_email",
+  "errors.sync_sign_in_link",
+  "errors.sync_network",
+  "errors.sync_server",
+  "errors.sync_key_missing",
+  "errors.sync_key_protection",
+  "errors.sync_conflict_not_found",
+  "errors.sync_conflict_resolved",
+  "errors.sync_internal",
 ]);
 
 /**

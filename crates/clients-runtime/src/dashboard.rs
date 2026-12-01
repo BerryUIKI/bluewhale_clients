@@ -381,7 +381,7 @@ mod tests {
     }
 
     fn create(store: &SqliteLedger, draft: TransactionDraftInput) -> TransactionEntry {
-        create_transaction(store, CreateTransactionInput { draft }).unwrap()
+        create_transaction(store, CreateTransactionInput { draft }, None).unwrap()
     }
 
     fn draft(
@@ -425,6 +425,7 @@ mod tests {
                 is_hidden: false,
                 is_included_in_net_worth: true,
             },
+            None,
         )
         .unwrap();
 
@@ -523,6 +524,7 @@ mod tests {
                 is_hidden: false,
                 is_included_in_net_worth: true,
             },
+            None,
         )
         .unwrap();
         create(
@@ -651,6 +653,7 @@ mod tests {
                 is_hidden: false,
                 is_included_in_net_worth: true,
             },
+            None,
         )
         .unwrap();
         create(

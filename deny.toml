@@ -26,6 +26,8 @@ allow = [
   # sqlcipher-src bundles SQLite (blessing) and libtomcrypt (WTFPL).
   "blessing",
   "WTFPL",
+  # webpki-roots carries the Mozilla root certificate data used by rustls.
+  "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.93
 # Recorded exceptions for the approved Tauri 2 stack. MPL-2.0 is a file-level

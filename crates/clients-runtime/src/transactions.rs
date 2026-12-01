@@ -15,8 +15,9 @@ use core_application::{
 };
 use core_domain::{
     AccountId, AccountRepository, CategoryGroupRepository, CategoryId, CategoryRepository,
-    CounterpartyId, CounterpartyRepository, LedgerSettings, LedgerSettingsRepository, Money, TagId,
-    TagRepository, Transaction, TransactionId, TransactionKind, TransactionRepository,
+    CounterpartyId, CounterpartyRepository, LedgerSettings, LedgerSettingsRepository, Money,
+    SyncEntity, SyncOperationType, TagId, TagRepository, Transaction, TransactionId,
+    TransactionKind, TransactionRepository,
 };
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime};
@@ -24,6 +25,7 @@ use jiff::tz::TimeZone;
 
 use crate::clock::{SystemClock, Uuidv7Source};
 use crate::error::TransactionError;
+use crate::sync::queue::ChangeQueue;
 
 /// The repositories a transaction operation needs.
 ///
@@ -36,6 +38,7 @@ pub trait TransactionStore:
     + CategoryGroupRepository
     + TagRepository
     + CounterpartyRepository
+    + core_domain::SyncRepository
 {
 }
 
@@ -47,6 +50,7 @@ impl<T> TransactionStore for T where
         + CategoryGroupRepository
         + TagRepository
         + CounterpartyRepository
+        + core_domain::SyncRepository
 {
 }
 
@@ -211,6 +215,7 @@ pub fn get(store: &impl TransactionStore, id: &str) -> Result<TransactionEntry, 
 pub fn create(
     store: &impl TransactionStore,
     input: CreateTransactionInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<TransactionEntry, TransactionError> {
     let (_, zone) = settings_and_zone(store)?;
     let occurred_at = parse_local_datetime(&input.draft.occurred_at, &zone)?;
@@ -221,7 +226,15 @@ pub fn create(
             .with_counterparties(store)
             .execute(&draft)
             .map_err(map_application_error)?;
-    Ok(entry(&transaction, &zone))
+    let result = entry(&transaction, &zone);
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::Transaction(transaction),
+            SyncOperationType::Upsert,
+        );
+    }
+    Ok(result)
 }
 
 /// Updates an active transaction. Opening balances cannot be edited.
@@ -234,6 +247,7 @@ pub fn create(
 pub fn update(
     store: &impl TransactionStore,
     input: UpdateTransactionInput,
+    queue: Option<&ChangeQueue>,
 ) -> Result<TransactionEntry, TransactionError> {
     let (_, zone) = settings_and_zone(store)?;
     let id = parse_id::<TransactionId>(&input.id)?;
@@ -245,7 +259,15 @@ pub fn update(
             .with_counterparties(store)
             .execute(id, &draft)
             .map_err(map_application_error)?;
-    Ok(entry(&transaction, &zone))
+    let result = entry(&transaction, &zone);
+    if let Some(queue) = queue {
+        queue.record(
+            store,
+            &SyncEntity::Transaction(transaction),
+            SyncOperationType::Upsert,
+        );
+    }
+    Ok(result)
 }
 
 /// Soft-deletes or restores a transaction.
@@ -258,13 +280,23 @@ pub fn set_deleted(
     store: &impl TransactionStore,
     id: &str,
     is_deleted: bool,
+    queue: Option<&ChangeQueue>,
 ) -> Result<TransactionEntry, TransactionError> {
     let (_, zone) = settings_and_zone(store)?;
     let id = parse_id::<TransactionId>(id)?;
     let transaction = SetTransactionDeletedUseCase::new(store, &SystemClock)
         .execute(id, is_deleted)
         .map_err(map_application_error)?;
-    Ok(entry(&transaction, &zone))
+    let result = entry(&transaction, &zone);
+    if let Some(queue) = queue {
+        let operation = if is_deleted {
+            SyncOperationType::Delete
+        } else {
+            SyncOperationType::Restore
+        };
+        queue.record(store, &SyncEntity::Transaction(transaction), operation);
+    }
+    Ok(result)
 }
 
 fn settings_and_zone(
@@ -549,7 +581,7 @@ mod tests {
         store: &SqliteLedger,
         input: CreateTransactionInput,
     ) -> Result<TransactionEntry, TransactionError> {
-        super::create(store, input)
+        super::create(store, input, None)
     }
 
     #[test]
@@ -594,6 +626,7 @@ mod tests {
                 color_hex: "#112233".to_string(),
                 description: None,
             },
+            None,
         )
         .unwrap();
         let alex = master_data::create_counterparty(
@@ -602,6 +635,7 @@ mod tests {
                 kind: core_domain::CounterpartyKind::Person,
                 name: "Alex".to_string(),
             },
+            None,
         )
         .unwrap();
         let mut input = draft(
@@ -640,6 +674,7 @@ mod tests {
                 is_hidden: false,
                 is_included_in_net_worth: true,
             },
+            None,
         )
         .unwrap();
         let mut input = draft(
@@ -693,6 +728,7 @@ mod tests {
                 is_hidden: false,
                 is_included_in_net_worth: true,
             },
+            None,
         )
         .unwrap();
         let mut input = draft(
@@ -754,6 +790,7 @@ mod tests {
                     note: Some("Dinner".to_string()),
                 },
             },
+            None,
         )
         .unwrap();
 
@@ -781,7 +818,7 @@ mod tests {
         input.category_id = Some(food);
         let created = create(&store, input);
 
-        let deleted = set_deleted(&store, &created.id.to_string(), true).unwrap();
+        let deleted = set_deleted(&store, &created.id.to_string(), true, None).unwrap();
         assert!(deleted.is_deleted);
         assert!(
             list(&store, &TransactionQueryInput::default())
@@ -814,12 +851,13 @@ mod tests {
                         counterparty_id: None,
                         note: None,
                     },
-                }
+                },
+                None
             ),
             Err(TransactionError::Deleted)
         ));
 
-        let restored = set_deleted(&store, &created.id.to_string(), false).unwrap();
+        let restored = set_deleted(&store, &created.id.to_string(), false, None).unwrap();
         assert!(!restored.is_deleted);
         assert_eq!(
             list(&store, &TransactionQueryInput::default())
@@ -857,6 +895,7 @@ mod tests {
                 is_hidden: false,
                 is_included_in_net_worth: true,
             },
+            None,
         )
         .unwrap();
         let entries = list(&store, &TransactionQueryInput::default()).unwrap();
@@ -884,13 +923,14 @@ mod tests {
                         note: None,
                     },
                 },
+                None
             )
             .unwrap_err(),
             TransactionError::OpeningBalanceReadOnly
         );
-        let deleted = set_deleted(&store, &opening.id.to_string(), true).unwrap();
+        let deleted = set_deleted(&store, &opening.id.to_string(), true, None).unwrap();
         assert!(deleted.is_deleted);
-        let restored = set_deleted(&store, &opening.id.to_string(), false).unwrap();
+        let restored = set_deleted(&store, &opening.id.to_string(), false, None).unwrap();
         assert!(!restored.is_deleted);
     }
 
@@ -1071,6 +1111,7 @@ mod tests {
                 group_id: None,
                 is_archived: true,
             },
+            None,
         )
         .unwrap();
         let mut input = draft(
@@ -1096,7 +1137,7 @@ mod tests {
             TransactionError::NotFound
         );
         assert_eq!(
-            set_deleted(&store, &missing.to_string(), true).unwrap_err(),
+            set_deleted(&store, &missing.to_string(), true, None).unwrap_err(),
             TransactionError::NotFound
         );
 

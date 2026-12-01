@@ -8,6 +8,7 @@ import { CounterpartiesPage } from "../features/master-data/counterparties-page"
 import { TagsPage } from "../features/master-data/tags-page";
 import { ReportsPage } from "../features/reports/reports-page";
 import { SettingsPage } from "../features/settings/settings-page";
+import { SyncPage } from "../features/sync/sync-page";
 import { TransactionEditorPage } from "../features/transactions/transaction-editor-page";
 import { TransactionRecoveryPage } from "../features/transactions/transaction-recovery-page";
 import { TransactionsPage } from "../features/transactions/transactions-page";
@@ -40,6 +41,7 @@ export const routes: RouteObject[] = [
           { path: "ledgers", element: <LedgerListPage /> },
           { path: "ledgers/new", element: <LedgerSetupPage variant="add" /> },
           { path: "settings", element: <SettingsPage /> },
+          { path: "sync", element: <SyncPage /> },
           { path: "*", element: <NotFoundPage /> },
         ],
       },

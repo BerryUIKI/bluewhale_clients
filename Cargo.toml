@@ -32,6 +32,10 @@ core-persistence = { version = "0.1.0", git = "https://github.com/BerryUIKI/blue
 core-sync = { version = "0.1.0", git = "https://github.com/BerryUIKI/bluewhale_core", rev = "184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4" }
 core-testkit = { version = "0.1.0", git = "https://github.com/BerryUIKI/bluewhale_core", rev = "184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4" }
 
+# HTTP for the sync transport. The rustls provider validates with the bundled
+# Mozilla roots; the Windows feature reads the system proxy configuration.
+ureq = { version = "3", default-features = false, features = ["rustls", "json", "win-system-proxy"] }
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
