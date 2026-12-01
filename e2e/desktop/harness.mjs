@@ -36,7 +36,9 @@ export function launchApp({ dataDir, port }) {
     env: {
       ...process.env,
       BLUEWHALE_DATA_DIR: dataDir,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+      // Newer WebView2 builds only honor remote debugging when an explicit
+      // user-data directory is present, so keep one beside the test data.
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --user-data-dir=${join(dataDir, "webview")}`,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
