@@ -49,7 +49,7 @@ async function runStep(name, action) {
 }
 
 try {
-  connected = await connectApp(port);
+  connected = await connectApp(port, { app });
 
   await runStep("first-run setup", async (page) => {
     await expectHeading(page, "Set up your ledger");

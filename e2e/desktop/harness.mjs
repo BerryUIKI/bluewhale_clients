@@ -52,27 +52,56 @@ export function launchApp({ dataDir, port }) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Connects to the running application and returns its page. */
-export async function connectApp(port, { timeout = 120_000 } = {}) {
+/**
+ * Connects to the running application and returns its page.
+ *
+ * The DevTools endpoint is polled first so a slow first start or a crashed
+ * process produces a useful message rather than a bare connection error.
+ */
+export async function connectApp(port, { timeout = 240_000, app = null } = {}) {
   const deadline = Date.now() + timeout;
   let lastError = null;
+  let endpointReady = false;
   while (Date.now() < deadline) {
-    try {
-      const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-      const context = browser.contexts()[0];
-      const page = context?.pages()[0] ?? null;
-      if (page) {
-        await page.locator("body").waitFor({ state: "attached", timeout: 15_000 });
-        return { browser, page };
-      }
-      await browser.close();
-      lastError = new Error("the application exposed no page yet");
-    } catch (error) {
-      lastError = error;
+    const exitCode = app?.child?.exitCode ?? null;
+    if (exitCode !== null) {
+      throw new Error(
+        `the application exited with code ${exitCode}
+${app?.log()?.slice(-4000) ?? ""}`,
+      );
     }
-    await sleep(500);
+    if (!endpointReady) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/json/version`);
+        endpointReady = response.ok;
+        lastError = endpointReady
+          ? null
+          : new Error(`the DevTools endpoint answered ${response.status}`);
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (endpointReady) {
+      try {
+        const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+        const context = browser.contexts()[0];
+        const page = context?.pages()[0] ?? null;
+        if (page) {
+          await page.locator("body").waitFor({ state: "attached", timeout: 15_000 });
+          return { browser, page };
+        }
+        await browser.close();
+        lastError = new Error("the application exposed no page yet");
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    await sleep(750);
   }
-  throw new Error(`could not connect to the application: ${lastError}`);
+  throw new Error(
+    `could not connect to the application: ${lastError}
+${app?.log()?.slice(-4000) ?? ""}`,
+  );
 }
 
 /** Stops the application and its WebView2 children. */
