@@ -54,3 +54,12 @@ jobs:
         run: cargo deny check
       - name: Build the desktop application
         run: pnpm --filter @bluewhale/desktop build:debug
+      - name: End-to-end checks
+        run: pnpm e2e
+      - name: Upload end-to-end artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-artifacts
+          path: e2e/desktop/artifacts
+          if-no-files-found: ignore

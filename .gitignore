@@ -20,3 +20,6 @@ Thumbs.db
 
 # Local core patch for side-by-side development; never committed.
 .cargo/local-core.toml
+
+# End-to-end screenshots and measurements.
+e2e/desktop/artifacts/

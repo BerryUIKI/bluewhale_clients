@@ -11,17 +11,21 @@
     "lint": "eslint .",
     "typecheck": "pnpm --filter @bluewhale/ipc typecheck && pnpm --filter @bluewhale/ui typecheck",
     "test": "pnpm --filter @bluewhale/ui test",
+    "e2e": "node e2e/desktop/run.mjs",
+    "e2e:perf": "node e2e/desktop/perf.mjs",
     "dev": "pnpm --filter @bluewhale/desktop dev",
     "build": "pnpm --filter @bluewhale/desktop build"
   },
   "devDependencies": {
     "@bluewhale/config": "workspace:*",
     "@eslint/js": "^9.39.5",
+    "axe-core": "^4.14.1",
     "eslint": "^9.39.4",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.14.0",
+    "playwright-core": "^1.65.1",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0"
