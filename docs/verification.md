@@ -575,19 +575,20 @@ clean data directory. The DevTools Protocol drove the interface:
 
 ### Commands and results
 
-| Command                                                 | Result                                                                                                   |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `pnpm format`, `pnpm lint`                              | Clean; 0 problems.                                                                                       |
-| `pnpm typecheck`                                        | Clean for `@bluewhale/ipc` and `@bluewhale/ui`.                                                          |
-| `pnpm test`                                             | 17 files, 86 tests passed.                                                                               |
-| `pnpm --filter @bluewhale/ui build`                     | JS 734.25 kB (214.08 kB gzip), CSS 24.69 kB (5.28 kB gzip). Vite reports one chunk above 500 kB.         |
-| `cargo fmt --all --check`                               | Clean.                                                                                                   |
-| `cargo clippy --workspace --all-targets -- -D warnings` | Clean.                                                                                                   |
-| `cargo test --workspace`                                | 92 tests passed, including 17 sync runtime tests and 2 sync IPC tests.                                   |
-| `cargo deny check`                                      | advisories, bans, licenses, and sources ok; adds the `CDLA-Permissive-2.0` allowance for `webpki-roots`. |
-| `pnpm --filter @bluewhale/desktop build:debug`          | Built `target/debug/bluewhale-desktop.exe` in 53.97 s.                                                   |
-| `go test ./internal/app -run TestSyncHarness`           | Harness session in an isolated PostgreSQL schema; served `127.0.0.1:18080`.                              |
-| `curl /debug/magic-links`, `curl /debug/summary`        | Returned the captured link and live table counts during the check below.                                 |
+| Command                                                 | Result                                                                                                                                                 |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm format`, `pnpm lint`                              | Clean; 0 problems.                                                                                                                                     |
+| `pnpm typecheck`                                        | Clean for `@bluewhale/ipc` and `@bluewhale/ui`.                                                                                                        |
+| `pnpm test`                                             | 17 files, 86 tests passed.                                                                                                                             |
+| `pnpm --filter @bluewhale/ui build`                     | JS 734.25 kB (214.08 kB gzip), CSS 24.69 kB (5.28 kB gzip). Vite reports one chunk above 500 kB.                                                       |
+| `cargo fmt --all --check`                               | Clean.                                                                                                                                                 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Clean.                                                                                                                                                 |
+| `cargo test --workspace`                                | 92 tests passed, including 17 sync runtime tests and 2 sync IPC tests.                                                                                 |
+| `cargo deny check`                                      | advisories, bans, licenses, and sources ok; adds the `CDLA-Permissive-2.0` allowance for `webpki-roots`.                                               |
+| `pnpm --filter @bluewhale/desktop build:debug`          | Built `target/debug/bluewhale-desktop.exe` in 53.97 s.                                                                                                 |
+| `go test ./internal/app -run TestSyncHarness`           | Harness session in an isolated PostgreSQL schema; served `127.0.0.1:18080`.                                                                            |
+| `curl /debug/magic-links`, `curl /debug/summary`        | Returned the captured link and live table counts during the check below.                                                                               |
+| GitHub Actions on `92528a5`                             | UI CI passed in 47 s; Windows desktop CI passed in 5 min 33 s; Core CI on `b288435` passed in 1 min 28 s; Server CI on `9e905f4` passed in 2 min 32 s. |
 
 ### Live sync check
 
@@ -644,5 +645,6 @@ and `BLUEWHALE_HARNESS_ADDR=127.0.0.1:18080` in a fresh schema.
 - **Snapshots:** upload and restore are not part of this phase.
 - **Accessibility audit and Chinese IME:** labels, roles, and keyboard
   operation are asserted in tests; no NVDA or axe run was made.
-- **Server CI:** the private repository's Actions are blocked by billing; the
-  harness ran locally instead.
+- **Harness serving mode:** Server CI runs `go test ./...`, where the harness
+  skips without `BLUEWHALE_HARNESS_ADDR`; the interactive harness therefore
+  runs outside CI and is recorded here from its local run.
