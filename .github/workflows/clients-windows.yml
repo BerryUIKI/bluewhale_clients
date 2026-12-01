@@ -54,26 +54,3 @@ jobs:
         run: cargo deny check
       - name: Build the desktop application
         run: pnpm --filter @bluewhale/desktop build:debug
-      - name: Inspect the WebView2 runtime
-        shell: pwsh
-        run: |
-          Get-ChildItem "C:\Program Files (x86)\Microsoft\EdgeWebView\Application" -ErrorAction SilentlyContinue |
-            Select-Object -ExpandProperty Name
-          Get-ChildItem "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients" -ErrorAction SilentlyContinue |
-            ForEach-Object { (Get-ItemProperty $_.PSPath).pv }
-      - name: End-to-end checks
-        run: pnpm e2e
-      - name: Inspect the end-to-end failure
-        if: failure()
-        shell: pwsh
-        run: |
-          Get-Process | Where-Object { $_.MainWindowTitle -or $_.ProcessName -match "bluewhale|msedgewebview" } |
-            Select-Object Id, ProcessName, Responding, MainWindowTitle | Format-Table -AutoSize
-          Get-Process bluewhale-desktop -ErrorAction SilentlyContinue | Select-Object Id, StartTime, CPU
-      - name: Upload end-to-end artifacts
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-artifacts
-          path: e2e/desktop/artifacts
-          if-no-files-found: ignore

@@ -28,3 +28,14 @@ same native build environment as the cargo workspace.
 
 Failures save screenshots to `e2e/desktop/artifacts/` (gitignored) and exit
 with a non-zero status.
+
+## CI note
+
+The suite is not part of the hosted Windows CI job. On that image the
+application starts (four to six WebView2 processes appear) but the DevTools
+endpoint never opens, with or without an explicit user-data directory in
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. The local run recorded in
+`docs/verification.md` used WebView2 136; the hosted image reports 157 and 158.
+Running this suite in CI needs either a runner whose WebView2 accepts the
+debugging arguments or a launcher that sets the WebView2 environment
+explicitly.

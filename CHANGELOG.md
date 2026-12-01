@@ -49,10 +49,15 @@ All notable changes to the Bluewhale clients are documented in this file. The pr
 - `clients-ipc` sync commands: `sync_status`, `sync_configure`, `sync_request_magic_link`, `sync_verify`, `sync_sign_out`, `sync_enable_ledger`, `sync_now`, `sync_conflicts`, `sync_resolve_conflict`, `sync_devices`, `sync_revoke_device`, and `sync_repair_queue`. The bindings were regenerated and the drift test covers them.
 - Test coverage for the sync work: 17 runtime sync tests (configuration, identity, queueing, bootstrap, and a scripted server covering sign-in, device registration, push/pull, token refresh, conflicts, and device revocation), 2 IPC tests, and 6 interface tests, plus a live WebView2 check against a local server harness.
 - New device enrollment is documented as unavailable: sync protocol v1 has no endpoint that returns a wrapped ledger key to a new device, so the interface explains the limitation instead of offering a control that cannot work.
+- Phase 3.8 packaging and validation: the Tauri bundler produces MSI and NSIS installers (unsigned, because the project has no code-signing certificate); a manual and tag-triggered workflow builds them on Windows, records each Authenticode status and SHA-256 checksum, and uploads the artifacts. `docs/packaging.md` records the build, verification, installation, data-retention, and signing steps.
+- An end-to-end suite over Playwright and the WebView2 DevTools protocol: first-run setup, accounts in another currency, expense and income entry, search and filters, editing, soft deletion and recovery, reports, settings with a manual exchange rate, keyboard shortcuts, dialog keyboard handling, Chinese composition input through CDP, and axe scans of the main screens that fail on serious or critical findings. The suite runs locally; the hosted Windows image starts the application but does not open its DevTools endpoint, which `e2e/desktop/README.md` records.
+- The transaction history renders in pages of 100 with a "show more" control, so a 10,000-entry ledger stays responsive; the recovery view uses the same list.
+- A `seed_ledger` example generates synthetic ledgers for performance checks, and `pnpm e2e:perf` measures startup, the first list render, search, and "show more" against 10,000 entries.
+- Test coverage for the packaging work: one interface test for the paginated history and eleven end-to-end steps against the built application.
 
 ### Changed
 
-- Repository status is pre-alpha. Phase 3.7 is complete for the first device; new-device enrollment needs a protocol addition, and the Android application, packaging, and the remaining release work are not implemented yet.
+- Repository status is pre-alpha. Phase 3 is complete for Windows except the signed installer and the upgrade path: the installers are unsigned because no certificate exists, and upgrades wait for the first release version. New-device enrollment needs a protocol addition, and the Android application is not implemented yet.
 - The Rust workspace now builds the core persistence crate with vendored SQLCipher and OpenSSL, so cargo commands need the native Windows Perl and `nmake` environment.
 
 ### Security
