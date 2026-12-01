@@ -1,0 +1,67 @@
+name: Windows installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Build installers
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Reject a local core patch
+        shell: bash
+        run: test ! -e .cargo/local-core.toml
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.18.0
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.1"
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+      - name: Build the installers
+        run: pnpm build
+      - name: Check signatures and write checksums
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem target/release/bundle -Recurse -File |
+            Where-Object { $_.Extension -in ".msi", ".exe" }
+          foreach ($file in $files) {
+            $signature = Get-AuthenticodeSignature $file.FullName
+            Write-Host "$($file.Name): $($signature.Status)"
+          }
+          $lines = foreach ($file in $files) {
+            "$((Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower())  $($file.Name)"
+          }
+          $lines | Set-Content target/release/bundle/SHA256SUMS.txt
+          Get-Content target/release/bundle/SHA256SUMS.txt
+      - name: Upload the installers
+        uses: actions/upload-artifact@v7
+        with:
+          name: bluewhale-windows-installers-unsigned
+          path: |
+            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*-setup.exe
+            target/release/bundle/SHA256SUMS.txt
+          if-no-files-found: error
