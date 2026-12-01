@@ -37,10 +37,14 @@ the current builds.
 
 ## Installing and removing
 
-- NSIS installs for the current user under `%LOCALAPPDATA%\Programs\Bluewhale`.
-  Silent install: `Bluewhale_0.1.0_x64-setup.exe /S`. Uninstall through
-  `Uninstall Bluewhale.exe` or _Apps & features_.
-- MSI installs for all users and needs an elevated `msiexec /i`.
+- NSIS installs for the current user under `%LOCALAPPDATA%\Bluewhale` (the
+  recorded run used `C:\Users\<user>\AppData\Local\Bluewhale`). Silent install:
+  `Bluewhale_0.1.0_x64-setup.exe /S`. Uninstall through `uninstall.exe` or
+  _Apps & features_.
+- MSI installs for all users; `msiexec /i` needs an elevated shell. A silent
+  install from a non-elevated session fails with 1603 and the log records
+  `Installation UI level is silent, no credential elevation is possible`. Use an
+  elevated terminal or _Run as administrator_ for the MSI.
 - Uninstalling removes the application files. Ledger data lives outside the
   install directory, under `%APPDATA%\com.berryui.bluewhale` unless
   `BLUEWHALE_DATA_DIR` points elsewhere, and is **not** removed by the

@@ -648,3 +648,98 @@ and `BLUEWHALE_HARNESS_ADDR=127.0.0.1:18080` in a fresh schema.
 - **Harness serving mode:** Server CI runs `go test ./...`, where the harness
   skips without `BLUEWHALE_HARNESS_ADDR`; the interactive harness therefore
   runs outside CI and is recorded here from its local run.
+
+## Phase 3.8 packaging and validation (2026-12-01)
+
+### Changes
+
+- The transaction history renders in pages of one hundred with a show-more
+  control and a running count; the recovery view uses the same list.
+- A Playwright suite connects to the built application over the WebView2
+  DevTools protocol and drives the offline flows: setup, an account in another
+  currency, expense and income entry, search and filters, editing, soft deletion
+  and recovery, reports, settings with a manual exchange rate, keyboard
+  shortcuts, dialog keyboard handling, and Chinese composition input. It runs
+  axe (`wcag2a`, `wcag2aa`) on the main screens and fails on serious or critical
+  findings. The suite is a local check: the hosted Windows image starts the
+  application but never opens the DevTools endpoint (see below).
+- A `seed_ledger` example writes synthetic ledgers and `pnpm e2e:perf` measures
+  startup, the first list render, search, and show-more against ten thousand
+  entries.
+- The Tauri bundler produces an MSI and an NSIS installer. Both are unsigned:
+  the project has no code-signing certificate. A manual and tag-triggered
+  workflow builds them on Windows, prints each Authenticode status, writes
+  SHA-256 checksums, and uploads the artifacts. `docs/packaging.md` records the
+  build, verification, installation, data retention, and signing steps.
+- A placeholder audit found no TODO, FIXME, or coming-soon markers; every
+  disabled control is a pending or unavailable state.
+
+### Commands and results
+
+| Command                                                 | Result                                                                                                                   |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm format`, `pnpm lint`                              | Clean; 0 problems.                                                                                                       |
+| `pnpm typecheck`                                        | Clean for `@bluewhale/ipc` and `@bluewhale/ui`.                                                                          |
+| `pnpm test`                                             | 17 files, 87 tests passed, including the paginated-history test.                                                         |
+| `pnpm --filter @bluewhale/ui build`                     | JS 734.87 kB (214.25 kB gzip), CSS 24.69 kB (5.28 kB gzip). Vite reports one chunk above 500 kB.                         |
+| `pnpm e2e`                                              | 11 steps passed, twice in a row, against the debug build.                                                                |
+| `pnpm e2e:perf`                                         | Seeding 10,000 entries took 32.4 s; startup 828 ms, first list render 1,916 ms, search 1,381 ms, show-more 403 ms.       |
+| `cargo fmt --all --check`                               | Clean.                                                                                                                   |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Clean.                                                                                                                   |
+| `cargo test --workspace`                                | 92 tests passed.                                                                                                         |
+| `cargo deny check`                                      | advisories, bans, licenses, and sources ok.                                                                              |
+| `pnpm build`                                            | MSI and NSIS built in the release profile with LTO.                                                                      |
+| `Get-FileHash`, `Get-AuthenticodeSignature`             | MSI 6,569,984 bytes, SHA-256 `03b49d47…344a5e`, NotSigned; NSIS 4,772,972 bytes, SHA-256 `9f926e2a…e64494c1`, NotSigned. |
+| GitHub Actions on `5b259db`                             | UI CI and Windows desktop CI passed.                                                                                     |
+
+### Installer check
+
+1. `pnpm build` finished with `Finished 2 bundles`: the MSI (6.27 MiB) and the
+   NSIS installer (4.55 MiB).
+2. Both files report `NotSigned`.
+3. NSIS silent install (`/S`) exited 0 and installed
+   `bluewhale-desktop.exe` (14,750,720 bytes) and `uninstall.exe` into
+   `C:\Users\<user>\AppData\Local\Bluewhale`.
+4. The installed application was started with a temporary data directory and a
+   debugging port; WebView2 answered on the port (`Edg/136.0.3240.92`), and the
+   data directory was created with its `ledgers` folder.
+5. Silent uninstall (`uninstall.exe /S`) exited 0; the install directory is
+   gone and the temporary data directory remains.
+6. The MSI quiet install (`msiexec /i … /qn`) exited 1603; its log records
+   `MSI_LUA: Installation UI level is silent, no credential elevation is
+possible`. The MSI installs per machine and needs an elevated shell, so it
+   was not installed or uninstalled in this session.
+
+### Accessibility and input
+
+- axe reports no serious or critical violations on the overview, transaction
+  history, reports, settings, and sync screens; the suite fails when one
+  appears.
+- The keyboard path opens and closes a dialog with Enter and Escape, and the
+  `Alt+T`, `Alt+R`, and `Alt+S` shortcuts navigate.
+- Chinese composition input was driven through CDP with
+  `Input.imeSetComposition` (composition text `zhongwen` reached the focused
+  field) followed by `Input.insertText` (`中文账本` committed and saved).
+
+### Phase 3 exit criteria
+
+| Criterion                                           | Status                                                                                                                                                                                      |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| All v1 flows work offline and with sync enabled     | Offline flows pass the end-to-end suite; sync is covered by its runtime tests and the local server-harness check, not by this suite.                                                        |
+| Windows accessibility and Chinese IME checks pass   | Automated axe, keyboard, and composition checks pass. A screen-reader pass with NVDA or Narrator and a manual Microsoft Pinyin check have not been performed.                               |
+| 10,000 transactions remain usable                   | Met: the measured startup, first render, search, and show-more times stay within the recorded budgets.                                                                                      |
+| Signed installer installs, upgrades, and uninstalls | Not met. The installers are unsigned; NSIS install and uninstall are verified, the MSI needs elevation and is unverified, and the upgrade path is untested until the first release version. |
+| No placeholder controls                             | Met: the audit found none.                                                                                                                                                                  |
+
+### Not verified in this environment
+
+- **Code signing and upgrades:** no certificate exists, and 0.1.0 has no
+  predecessor version to upgrade from.
+- **MSI installation:** blocked by the per-machine privilege requirement in a
+  non-elevated session.
+- **Screen reader and manual IME:** an NVDA or Narrator pass and a Microsoft
+  Pinyin pass need a person at the machine.
+- **End-to-end suite in CI:** the hosted Windows image starts the application
+  and spawns WebView2 processes but never opens the DevTools endpoint, with or
+  without an explicit user-data directory; the suite therefore runs locally.
+- **Android packaging:** Phase 4.
