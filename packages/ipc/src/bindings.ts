@@ -368,6 +368,75 @@ export const commands = {
 	 *  Returns [`CommandError`] when sync is not enabled or a store read fails.
 	 */
 	syncRepairQueue: (options?: InvokeOptions) => typedError<SyncStatusDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("sync_repair_queue", undefined, options)),
+	/**  Returns the platform features the interface may offer. */
+	platformCapabilities: (options?: InvokeOptions) => __TAURI_INVOKE<PlatformCapabilitiesDto>("platform_capabilities", undefined, options),
+	/**
+	 *  Returns the device preferences stored beside the ledger catalog.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when the settings file cannot be read.
+	 */
+	deviceSettings: (options?: InvokeOptions) => typedError<DeviceSettingsDto, CommandError_Serialize>(__TAURI_INVOKE("device_settings", undefined, options)),
+	/**
+	 *  Stores the device preferences.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when the settings file cannot be written.
+	 */
+	deviceSettingsUpdate: (settings: DeviceSettingsDto, options?: InvokeOptions) => typedError<DeviceSettingsDto, CommandError_Serialize>(__TAURI_INVOKE("device_settings_update", { settings }, options)),
+	/**
+	 *  Returns the application lock state.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when the state cannot be read.
+	 */
+	appLockStatus: (options?: InvokeOptions) => typedError<AppLockStatusDto, CommandError_Serialize>(__TAURI_INVOKE("app_lock_status", undefined, options)),
+	/**
+	 *  Engages the application lock, closing the open ledger and its key.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when the ledger service cannot be locked.
+	 */
+	appLockLock: (options?: InvokeOptions) => typedError<AppLockStatusDto, CommandError_Serialize>(__TAURI_INVOKE("app_lock_lock", undefined, options)),
+	/**
+	 *  Prompts for biometrics or the device credential, then reopens the ledger.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when the prompt cannot be shown or the ledger
+	 *  cannot be reopened.
+	 */
+	appLockUnlock: (title: string, subtitle: string, options?: InvokeOptions) => typedError<UnlockResultDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("app_lock_unlock", { title, subtitle }, options)),
+	/**
+	 *  Returns the notification preference and permission state.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when the state cannot be read.
+	 */
+	notificationStatus: (options?: InvokeOptions) => typedError<NotificationStatusDto, CommandError_Serialize>(__TAURI_INVOKE("notification_status", undefined, options)),
+	/**
+	 *  Enables or disables sync-failure notifications.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when the platform has no notification bridge, the
+	 *  permission is denied, or the settings cannot be written.
+	 */
+	notificationSetEnabled: (enabled: boolean, options?: InvokeOptions) => typedError<NotificationStatusDto, CommandError_Serialize>(__TAURI_INVOKE("notification_set_enabled", { enabled }, options)),
+	/**
+	 *  Exports the open ledger and writes it through the platform save flow.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] when the ledger is locked or closed, the export
+	 *  cannot be produced, or the platform cannot save the file.
+	 */
+	ledgerExport: (options?: InvokeOptions) => typedError<ExportResultDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("ledger_export", undefined, options)),
 };
 
 /* Types */
@@ -590,6 +659,16 @@ export type AppInfo = {
 	os: string,
 	/**  The processor architecture, such as `x86_64` or `aarch64`. */
 	arch: string,
+};
+
+/**  The application lock state. */
+export type AppLockStatusDto = {
+	/**  Whether the lock is enabled in the device settings. */
+	enabled: boolean,
+	/**  Whether the ledger is currently closed by the lock. */
+	locked: boolean,
+	/**  Whether this device can authenticate with biometrics or a credential. */
+	available: boolean,
 };
 
 /**  The kind of asset account. */
@@ -1014,6 +1093,14 @@ export type DefaultContentDto = {
 	incomeCategoryNames: string[],
 };
 
+/**  Device preferences stored beside the ledger catalog. */
+export type DeviceSettingsDto = {
+	/**  Whether a failed background sync produces a notification. */
+	notifySyncFailures: boolean,
+	/**  Whether the application lock is enabled. */
+	appLockEnabled: boolean,
+};
+
 /**
  *  A stable machine-readable reason for a failed command.
  * 
@@ -1066,6 +1153,29 @@ export type ExchangeRateSourceDto =
 "manual" | 
 /**  Imported from the European Central Bank reference table. */
 "european_central_bank";
+
+/**  The outcome of the platform save flow. */
+export type ExportResultDto = ExportResultDto_Serialize | ExportResultDto_Deserialize;
+
+/**  The outcome of the platform save flow. */
+export type ExportResultDto_Deserialize = {
+	/**  Whether a file was written. */
+	saved: boolean,
+	/**  The suggested file name. */
+	fileName: string,
+	/**  Where the file was written, when the platform reports it. */
+	location?: string | null,
+};
+
+/**  The outcome of the platform save flow. */
+export type ExportResultDto_Serialize = {
+	/**  Whether a file was written. */
+	saved: boolean,
+	/**  The suggested file name. */
+	fileName: string,
+	/**  Where the file was written, when the platform reports it. */
+	location: string | null,
+};
 
 /**  The selector data. */
 export type LedgerListDto = LedgerListDto_Serialize | LedgerListDto_Deserialize;
@@ -1265,6 +1375,33 @@ export type MoneyDto = {
 	currencyCode: string,
 	/**  The currency scale. */
 	scale: number,
+};
+
+/**  The notification preference and permission state. */
+export type NotificationStatusDto = {
+	/**  Whether sync-failure notifications are enabled. */
+	enabled: boolean,
+	/**  Whether the platform grants notification permission. */
+	permissionGranted: boolean,
+	/**  Whether this platform can post notifications. */
+	available: boolean,
+};
+
+/**  Features the running platform provides. */
+export type PlatformCapabilitiesDto = {
+	/**  Whether the ledger can be exported. */
+	export: boolean,
+	/**  Whether export uses the Android Storage Access Framework. */
+	safExport: boolean,
+	/**  Whether sync-failure notifications are available. */
+	notifications: boolean,
+	/**
+	 *  Whether the application lock can prompt for biometrics or the device
+	 *  credential.
+	 */
+	biometric: boolean,
+	/**  Whether periodic background sync is scheduled. */
+	backgroundSync: boolean,
 };
 
 /**  The result of removing a ledger from this device. */
@@ -1859,6 +1996,25 @@ export type TransactionUpdateRequestDto_Serialize = {
 	counterpartyId: string | null,
 	/**  The optional note. */
 	note: string | null,
+};
+
+/**  The outcome of a biometric or device-credential prompt. */
+export type UnlockResultDto = UnlockResultDto_Serialize | UnlockResultDto_Deserialize;
+
+/**  The outcome of a biometric or device-credential prompt. */
+export type UnlockResultDto_Deserialize = {
+	/**  Whether the user authenticated. */
+	authenticated: boolean,
+	/**  Why authentication did not complete, such as `canceled` or `lockout`. */
+	reason?: string | null,
+};
+
+/**  The outcome of a biometric or device-credential prompt. */
+export type UnlockResultDto_Serialize = {
+	/**  Whether the user authenticated. */
+	authenticated: boolean,
+	/**  Why authentication did not complete, such as `canceled` or `lockout`. */
+	reason: string | null,
 };
 
 /* Tauri Specta runtime */

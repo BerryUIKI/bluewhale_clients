@@ -5,9 +5,9 @@ use tauri::{AppHandle, Manager, State};
 
 use clients_runtime::transactions as transaction_service;
 use clients_runtime::{
-    DashboardError, MasterDataError, SettingsError, TransactionError,
-    dashboard as dashboard_service, master_data, settings as settings_service, sync::UreqTransport,
-    sync::service as sync_service,
+    DashboardError, DeviceSettings, DeviceSettingsError, MasterDataError, SettingsError,
+    TransactionError, dashboard as dashboard_service, export_active, master_data,
+    settings as settings_service, sync::UreqTransport, sync::service as sync_service,
 };
 
 use crate::dashboard::{
@@ -26,6 +26,10 @@ use crate::master_data::{
     CounterpartyUpdateRequestDto, MasterDataDto, TagCreateRequestDto, TagDto, TagUpdateRequestDto,
     map_master_data_error,
 };
+use crate::platform::{
+    AppLockStatusDto, DeviceSettingsDto, ExportResultDto, NotificationStatusDto,
+    PlatformCapabilitiesDto, PlatformState, UnlockResultDto,
+};
 use crate::settings::{
     ExchangeRateDto, ExchangeRateSetRequestDto, LedgerProfileDto, LedgerProfileUpdateRequestDto,
     LedgerSettingsDto, LedgerSettingsEntryDto, LedgerSettingsUpdateRequestDto, map_settings_error,
@@ -39,7 +43,7 @@ use crate::transactions::{
     TransactionCreateRequestDto, TransactionDto, TransactionListDto, TransactionQueryRequestDto,
     TransactionUpdateRequestDto, map_transaction_error,
 };
-use crate::{AppInfo, CommandError};
+use crate::{AppInfo, CommandError, ErrorCode};
 
 /// Returns the build and platform information shown by the shell.
 ///
@@ -80,7 +84,7 @@ pub fn ledger_create(
     state: State<'_, AppState>,
     request: CreateLedgerRequestDto,
 ) -> Result<LedgerSummaryDto, CommandError> {
-    let mut service = state.lock()?;
+    let mut service = state.require_unlocked()?;
     service
         .create(request.into())
         .map(LedgerSummaryDto::from)
@@ -99,7 +103,7 @@ pub fn ledger_switch(
     state: State<'_, AppState>,
     ledger_id: String,
 ) -> Result<LedgerSummaryDto, CommandError> {
-    let mut service = state.lock()?;
+    let mut service = state.require_unlocked()?;
     service
         .switch(&ledger_id)
         .map(LedgerSummaryDto::from)
@@ -118,7 +122,7 @@ pub fn ledger_remove(
     state: State<'_, AppState>,
     ledger_id: String,
 ) -> Result<RemovedLedgerDto, CommandError> {
-    let mut service = state.lock()?;
+    let mut service = state.require_unlocked()?;
     service
         .remove(&ledger_id)
         .map(|removed| RemovedLedgerDto {
@@ -943,4 +947,271 @@ pub async fn sync_repair_queue(app: AppHandle) -> Result<SyncStatusDto, CommandE
         Ok(SyncStatusDto::from(sync_service::status(&service)))
     })
     .await
+}
+
+fn map_device_error(error: DeviceSettingsError) -> CommandError {
+    let code = match error {
+        DeviceSettingsError::Unreadable => ErrorCode::Unavailable,
+        DeviceSettingsError::WriteFailed => ErrorCode::Internal,
+    };
+    CommandError::new(code, error.message_key())
+}
+
+fn lock_status(app: &AppHandle) -> Result<AppLockStatusDto, CommandError> {
+    let state = app.state::<AppState>();
+    let platform = app.state::<PlatformState>();
+    let enabled = {
+        let service = state.lock()?;
+        DeviceSettings::load(service.data_dir())
+            .map_err(map_device_error)?
+            .app_lock_enabled
+    };
+    let available = platform
+        .optional()
+        .and_then(|bridge| bridge.biometric_available().ok())
+        .unwrap_or(false);
+    Ok(AppLockStatusDto {
+        enabled,
+        locked: state.is_locked(),
+        available,
+    })
+}
+
+/// Returns the platform features the interface may offer.
+#[tauri::command]
+#[specta::specta]
+#[must_use]
+pub fn platform_capabilities() -> PlatformCapabilitiesDto {
+    PlatformCapabilitiesDto::current()
+}
+
+/// Returns the device preferences stored beside the ledger catalog.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when the settings file cannot be read.
+#[tauri::command]
+#[specta::specta]
+pub async fn device_settings(app: AppHandle) -> Result<DeviceSettingsDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        DeviceSettings::load(service.data_dir())
+            .map(DeviceSettingsDto::from)
+            .map_err(map_device_error)
+    })
+    .await
+}
+
+/// Stores the device preferences.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when the settings file cannot be written.
+#[tauri::command]
+#[specta::specta]
+pub async fn device_settings_update(
+    app: AppHandle,
+    settings: DeviceSettingsDto,
+) -> Result<DeviceSettingsDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        let settings = DeviceSettings::from(settings);
+        settings
+            .save(service.data_dir())
+            .map_err(map_device_error)?;
+        Ok(DeviceSettingsDto::from(settings))
+    })
+    .await
+}
+
+/// Returns the application lock state.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when the state cannot be read.
+#[tauri::command]
+#[specta::specta]
+pub async fn app_lock_status(app: AppHandle) -> Result<AppLockStatusDto, CommandError> {
+    blocking(move || lock_status(&app)).await
+}
+
+/// Engages the application lock, closing the open ledger and its key.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when the ledger service cannot be locked.
+#[tauri::command]
+#[specta::specta]
+pub async fn app_lock_lock(app: AppHandle) -> Result<AppLockStatusDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        state.lock_and_close()?;
+        lock_status(&app)
+    })
+    .await
+}
+
+/// Prompts for biometrics or the device credential, then reopens the ledger.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when the prompt cannot be shown or the ledger
+/// cannot be reopened.
+#[tauri::command]
+#[specta::specta]
+pub async fn app_lock_unlock(
+    app: AppHandle,
+    title: String,
+    subtitle: String,
+) -> Result<UnlockResultDto, CommandError> {
+    let prompt_app = app.clone();
+    let outcome = blocking(move || {
+        let platform = prompt_app.state::<PlatformState>();
+        platform.bridge()?.authenticate(&title, &subtitle)
+    })
+    .await?;
+    if outcome.authenticated {
+        blocking(move || {
+            let state = app.state::<AppState>();
+            state.unlock_and_reopen()
+        })
+        .await?;
+    }
+    Ok(outcome)
+}
+
+/// Returns the notification preference and permission state.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when the state cannot be read.
+#[tauri::command]
+#[specta::specta]
+pub async fn notification_status(app: AppHandle) -> Result<NotificationStatusDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let platform = app.state::<PlatformState>();
+        let enabled = {
+            let service = state.lock()?;
+            DeviceSettings::load(service.data_dir())
+                .map_err(map_device_error)?
+                .notify_sync_failures
+        };
+        let bridge = platform.optional();
+        let permission_granted = bridge
+            .and_then(|bridge| bridge.notifications_granted().ok())
+            .unwrap_or(false);
+        Ok(NotificationStatusDto {
+            enabled,
+            permission_granted,
+            available: bridge.is_some(),
+        })
+    })
+    .await
+}
+
+/// Enables or disables sync-failure notifications.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when the platform has no notification bridge, the
+/// permission is denied, or the settings cannot be written.
+#[tauri::command]
+#[specta::specta]
+pub async fn notification_set_enabled(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<NotificationStatusDto, CommandError> {
+    blocking(move || {
+        let platform = app.state::<PlatformState>();
+        if enabled && !platform.bridge()?.request_notification_permission()? {
+            return Err(CommandError::new(
+                ErrorCode::Forbidden,
+                "errors.notifications_denied",
+            ));
+        }
+        let state = app.state::<AppState>();
+        let data_dir = {
+            let service = state.lock()?;
+            service.data_dir().to_path_buf()
+        };
+        let mut settings = DeviceSettings::load(&data_dir).map_err(map_device_error)?;
+        settings.notify_sync_failures = enabled;
+        settings.save(&data_dir).map_err(map_device_error)?;
+        let permission_granted = platform
+            .optional()
+            .and_then(|bridge| bridge.notifications_granted().ok())
+            .unwrap_or(false);
+        Ok(NotificationStatusDto {
+            enabled,
+            permission_granted,
+            available: platform.optional().is_some(),
+        })
+    })
+    .await
+}
+
+/// Exports the open ledger and writes it through the platform save flow.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] when the ledger is locked or closed, the export
+/// cannot be produced, or the platform cannot save the file.
+#[tauri::command]
+#[specta::specta]
+pub async fn ledger_export(app: AppHandle) -> Result<ExportResultDto, CommandError> {
+    let export_app = app.clone();
+    let (file_name, json) = blocking(move || {
+        let state = export_app.state::<AppState>();
+        let service = state.require_unlocked()?;
+        let version = export_app.package_info().version.to_string();
+        let file = export_active(&service, &version).map_err(map_ledger_error)?;
+        Ok((file.file_name, file.json))
+    })
+    .await?;
+    blocking(move || save_export(&app, &file_name, &json)).await
+}
+
+#[cfg(target_os = "android")]
+fn save_export(
+    app: &AppHandle,
+    file_name: &str,
+    content: &str,
+) -> Result<ExportResultDto, CommandError> {
+    let platform = app.state::<PlatformState>();
+    platform.bridge()?.save_export(file_name, content)
+}
+
+#[cfg(not(target_os = "android"))]
+fn save_export(
+    app: &AppHandle,
+    file_name: &str,
+    content: &str,
+) -> Result<ExportResultDto, CommandError> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let Some(path) = app
+        .dialog()
+        .file()
+        .set_file_name(file_name)
+        .add_filter("JSON", &["json"])
+        .blocking_save_file()
+    else {
+        return Ok(ExportResultDto {
+            saved: false,
+            file_name: file_name.to_string(),
+            location: None,
+        });
+    };
+    let path = path
+        .into_path()
+        .map_err(|_| CommandError::internal("errors.export_path"))?;
+    std::fs::write(&path, content).map_err(|_| CommandError::internal("errors.export_write"))?;
+    Ok(ExportResultDto {
+        saved: true,
+        file_name: file_name.to_string(),
+        location: Some(path.display().to_string()),
+    })
 }

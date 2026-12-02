@@ -11,15 +11,18 @@ pub mod dashboard;
 mod error;
 pub mod ledger;
 pub mod master_data;
+pub mod platform;
 pub mod settings;
 pub mod sync;
 pub mod transactions;
 
 pub use commands::{
     account_create, account_group_create, account_group_update, account_update, app_info,
-    category_create, category_group_create, category_group_update, category_update,
-    counterparty_create, counterparty_update, dashboard_load, exchange_rate_set,
-    ledger_active_profile, ledger_create, ledger_list, ledger_remove, ledger_switch, master_data,
+    app_lock_lock, app_lock_status, app_lock_unlock, category_create, category_group_create,
+    category_group_update, category_update, counterparty_create, counterparty_update,
+    dashboard_load, device_settings, device_settings_update, exchange_rate_set,
+    ledger_active_profile, ledger_create, ledger_export, ledger_list, ledger_remove, ledger_switch,
+    master_data, notification_set_enabled, notification_status, platform_capabilities,
     report_category_ranking, settings_load, settings_profile_update, settings_update,
     sync_configure, sync_conflicts, sync_devices, sync_enable_ledger, sync_now, sync_repair_queue,
     sync_request_magic_link, sync_resolve_conflict, sync_revoke_device, sync_sign_out, sync_status,
@@ -42,6 +45,10 @@ pub use master_data::{
     CategoryKindDto, CategoryUpdateRequestDto, CounterpartyCreateRequestDto, CounterpartyDto,
     CounterpartyKindDto, CounterpartyUpdateRequestDto, MasterDataDto, TagCreateRequestDto, TagDto,
     TagUpdateRequestDto,
+};
+pub use platform::{
+    AppLockStatusDto, DeviceSettingsDto, ExportResultDto, NotificationStatusDto, PlatformBridge,
+    PlatformCapabilitiesDto, PlatformState, UnlockResultDto,
 };
 pub use settings::{
     ExchangeRateDto, ExchangeRateSetRequestDto, ExchangeRateSourceDto, LedgerProfileDto,
@@ -133,6 +140,15 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::sync_devices,
             commands::sync_revoke_device,
             commands::sync_repair_queue,
+            commands::platform_capabilities,
+            commands::device_settings,
+            commands::device_settings_update,
+            commands::app_lock_status,
+            commands::app_lock_lock,
+            commands::app_lock_unlock,
+            commands::notification_status,
+            commands::notification_set_enabled,
+            commands::ledger_export,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

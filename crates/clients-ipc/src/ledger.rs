@@ -1,6 +1,7 @@
 //! Ledger catalog commands and presentation DTOs.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use clients_runtime::{
     CreateLedgerRequest, DefaultContent, LedgerError, LedgerList, LedgerService, LedgerStatus,
@@ -13,15 +14,29 @@ use crate::{CommandError, CommandErrorDetail, ErrorCode};
 /// The application state shared by the Tauri commands.
 pub struct AppState {
     ledgers: Mutex<LedgerService>,
+    locked: AtomicBool,
 }
 
 impl AppState {
     /// Creates the state around an open ledger service.
     #[must_use]
     pub fn new(ledgers: LedgerService) -> Self {
+        Self::with_lock(ledgers, false)
+    }
+
+    /// Creates the state, optionally starting locked.
+    #[must_use]
+    pub fn with_lock(ledgers: LedgerService, locked: bool) -> Self {
         Self {
             ledgers: Mutex::new(ledgers),
+            locked: AtomicBool::new(locked),
         }
+    }
+
+    /// Returns whether the application lock currently closes the ledger.
+    #[must_use]
+    pub fn is_locked(&self) -> bool {
+        self.locked.load(Ordering::SeqCst)
     }
 
     /// Locks the ledger service.
@@ -34,6 +49,49 @@ impl AppState {
         self.ledgers
             .lock()
             .map_err(|_| CommandError::internal("errors.ledger_internal"))
+    }
+
+    /// Locks the ledger service for an operation that needs the open ledger.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorCode::Forbidden`] while the application lock is engaged,
+    /// and an internal error when the service lock is poisoned.
+    pub fn require_unlocked(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, LedgerService>, CommandError> {
+        if self.is_locked() {
+            return Err(CommandError::new(ErrorCode::Forbidden, "errors.app_locked"));
+        }
+        self.lock()
+    }
+
+    /// Closes the open ledger and engages the application lock.
+    ///
+    /// # Errors
+    ///
+    /// Returns an internal error when the service lock is poisoned.
+    pub fn lock_and_close(&self) -> Result<(), CommandError> {
+        let mut service = self.lock()?;
+        service.close_active();
+        self.locked.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    /// Reopens the selected ledger and releases the application lock.
+    ///
+    /// # Errors
+    ///
+    /// Returns the store error when the ledger cannot be reopened; the lock
+    /// stays engaged so the failure cannot expose an open ledger.
+    pub fn unlock_and_reopen(&self) -> Result<(), CommandError> {
+        if !self.is_locked() {
+            return Ok(());
+        }
+        let mut service = self.lock()?;
+        service.reopen_active().map_err(map_ledger_error)?;
+        self.locked.store(false, Ordering::SeqCst);
+        Ok(())
     }
 }
 
@@ -241,6 +299,7 @@ pub(crate) fn map_ledger_error(error: LedgerError) -> CommandError {
         LedgerError::CatalogUnreadable { .. }
         | LedgerError::CatalogWriteFailed
         | LedgerError::KeyProtectionFailed
+        | LedgerError::ExportFailed
         | LedgerError::Internal => ErrorCode::Internal,
     };
     let mut mapped = CommandError::new(code, error.message_key());

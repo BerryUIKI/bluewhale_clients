@@ -21,6 +21,10 @@ tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 serde_json = "1"
 tauri = { version = "2.12.7", features = ["specta", "test"] }
 
+[target.'cfg(not(target_os = "android"))'.dependencies]
+# The desktop save dialog for ledger export; Android saves through its plugin.
+tauri-plugin-dialog = "2"
+
 [target.'cfg(windows)'.build-dependencies]
 tauri-winres = "0.3.7"
 

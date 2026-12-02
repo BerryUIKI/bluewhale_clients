@@ -1,4 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 import { commands } from "./bindings";
 import type {
   AccountCreateRequestDto,
@@ -9,6 +11,7 @@ import type {
   AccountUpdateRequestDto,
   ActiveLedgerProfileDto,
   AppInfo,
+  AppLockStatusDto,
   CategoryCreateRequestDto,
   CategoryDto,
   CategoryGroupCreateRequestDto,
@@ -21,6 +24,7 @@ import type {
   CounterpartyDto,
   CounterpartyUpdateRequestDto,
   CreateLedgerRequestDto,
+  DeviceSettingsDto,
   DashboardDto,
   DashboardRequestDto,
   CategoryRankingDto,
@@ -28,6 +32,7 @@ import type {
   ErrorCode,
   ExchangeRateDto,
   ExchangeRateSetRequestDto,
+  ExportResultDto,
   LedgerListDto,
   LedgerProfileDto,
   LedgerProfileUpdateRequestDto,
@@ -36,6 +41,8 @@ import type {
   LedgerSettingsUpdateRequestDto,
   LedgerSummaryDto,
   MasterDataDto,
+  NotificationStatusDto,
+  PlatformCapabilitiesDto,
   RemovedLedgerDto,
   TagCreateRequestDto,
   TagDto,
@@ -54,6 +61,7 @@ import type {
   SyncRevokeRequestDto,
   SyncStatusDto,
   SyncVerifyRequestDto,
+  UnlockResultDto,
 } from "./bindings";
 
 export type {
@@ -65,6 +73,7 @@ export type {
   AccountUpdateRequestDto,
   ActiveLedgerProfileDto,
   AppInfo,
+  AppLockStatusDto,
   AssetTypeDto,
   CategoryCreateRequestDto,
   CategoryDto,
@@ -80,6 +89,7 @@ export type {
   CounterpartyKindDto,
   CounterpartyUpdateRequestDto,
   CreateLedgerRequestDto,
+  DeviceSettingsDto,
   DashboardDto,
   DashboardRequestDto,
   DayCashFlowDto,
@@ -93,6 +103,7 @@ export type {
   ExchangeRateDto,
   ExchangeRateSetRequestDto,
   ExchangeRateSourceDto,
+  ExportResultDto,
   LedgerListDto,
   LedgerProfileDto,
   LedgerProfileUpdateRequestDto,
@@ -103,6 +114,8 @@ export type {
   LedgerSummaryDto,
   LedgerUnavailableDto,
   MasterDataDto,
+  NotificationStatusDto,
+  PlatformCapabilitiesDto,
   RemovedLedgerDto,
   TagCreateRequestDto,
   TagDto,
@@ -126,6 +139,7 @@ export type {
   SyncRevokeRequestDto,
   SyncStatusDto,
   SyncVerifyRequestDto,
+  UnlockResultDto,
 } from "./bindings";
 
 /** The shape a command binding resolves to in result mode. */
@@ -414,4 +428,73 @@ export function syncRevokeDevice(request: SyncRevokeRequestDto): Promise<SyncSta
 /** Queues entities that were saved locally but never recorded. */
 export function syncRepairQueue(): Promise<SyncStatusDto> {
   return call(() => commands.syncRepairQueue());
+}
+
+/** Returns the platform features this build offers. */
+export function platformCapabilities(): Promise<PlatformCapabilitiesDto> {
+  // The command cannot fail, so the binding returns the value directly.
+  return commands.platformCapabilities();
+}
+
+/** Returns the device preferences stored beside the ledger catalog. */
+export function deviceSettings(): Promise<DeviceSettingsDto> {
+  return call(() => commands.deviceSettings());
+}
+
+/** Stores the device preferences. */
+export function deviceSettingsUpdate(settings: DeviceSettingsDto): Promise<DeviceSettingsDto> {
+  return call(() => commands.deviceSettingsUpdate(settings));
+}
+
+/** Returns the application lock state. */
+export function appLockStatus(): Promise<AppLockStatusDto> {
+  return call(() => commands.appLockStatus());
+}
+
+/** Closes the open ledger and engages the application lock. */
+export function appLockLock(): Promise<AppLockStatusDto> {
+  return call(() => commands.appLockLock());
+}
+
+/** Prompts for authentication and reopens the ledger. */
+export function appLockUnlock(title: string, subtitle: string): Promise<UnlockResultDto> {
+  return call(() => commands.appLockUnlock(title, subtitle));
+}
+
+/** Returns the notification preference and permission state. */
+export function notificationStatus(): Promise<NotificationStatusDto> {
+  return call(() => commands.notificationStatus());
+}
+
+/** Enables or disables sync-failure notifications. */
+export function notificationSetEnabled(enabled: boolean): Promise<NotificationStatusDto> {
+  return call(() => commands.notificationSetEnabled(enabled));
+}
+
+/** Exports the open ledger through the platform save flow. */
+export function ledgerExport(): Promise<ExportResultDto> {
+  return call(() => commands.ledgerExport());
+}
+
+/**
+ * Subscribes to the event the native side emits when the application lock is
+ * engaged. Returns an unsubscribe function; outside Tauri it does nothing.
+ */
+export function onAppLocked(handler: () => void): () => void {
+  if (!isTauri()) {
+    return () => {};
+  }
+  let unlisten: UnlistenFn | null = null;
+  let cancelled = false;
+  void listen("app-locked", () => handler()).then((stop) => {
+    if (cancelled) {
+      stop();
+    } else {
+      unlisten = stop;
+    }
+  });
+  return () => {
+    cancelled = true;
+    unlisten?.();
+  };
 }
