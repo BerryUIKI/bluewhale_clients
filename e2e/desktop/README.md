@@ -1,8 +1,9 @@
-# Desktop end-to-end checks
+# End-to-end checks
 
-Playwright over CDP drives the real Windows application: the runner starts the
-debug build with a fresh data directory and a remote debugging port, connects
-to the WebView2 endpoint, and walks the offline flows.
+The offline flows live in `e2e/flows.mjs` and are shared with the Android
+runner. This suite runs them against the Windows application: the runner starts
+the debug build with a fresh data directory and a remote debugging port,
+connects to the WebView2 endpoint with Playwright over CDP, and walks the steps.
 
 ## Running
 
@@ -20,6 +21,10 @@ handling, Chinese composition input through CDP, and an axe scan (`wcag2a` and
 
 Sync is not part of this suite: it needs a server. Its runtime tests and the
 local server harness in the private server repository cover it.
+
+`pnpm e2e:android` runs the same shared flows against the Android application on
+an emulator through Playwright's Android WebView support (adb plus the WebView
+DevTools socket); `android/README.md` records the build, install, and run steps.
 
 `pnpm e2e:perf` seeds a large synthetic ledger (10,000 entries by default) with
 `cargo run -p clients-runtime --example seed_ledger`, then measures startup,
