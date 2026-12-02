@@ -25,6 +25,18 @@ tauri = { version = "2.12.7", features = [] }
 [target.'cfg(not(target_os = "android"))'.dependencies]
 # Android starts one activity per task; the plugin exists for the desktop.
 tauri-plugin-single-instance = "2.5.5"
+# The desktop save dialog for ledger export; Android uses the SAF plugin.
+tauri-plugin-dialog = "2"
 
-[lints]
-workspace = true
+[target.'cfg(target_os = "android")'.dependencies]
+# The background sync worker enters Rust through a JNI export.
+jni = "0.21"
+serde_json = "1.0.154"
+
+[lints.rust]
+# The JNI export needs `no_mangle`; the function that declares it carries a
+# scoped allow and no unsafe operations of its own.
+unsafe_code = "deny"
+
+[lints.clippy]
+all = "warn"

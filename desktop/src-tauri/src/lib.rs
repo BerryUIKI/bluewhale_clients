@@ -3,8 +3,15 @@
 use std::path::PathBuf;
 
 use clients_platform::KeyProtector;
-use clients_runtime::LedgerService;
+use clients_runtime::{DeviceSettings, LedgerService};
 use tauri::Manager;
+
+#[cfg(target_os = "android")]
+mod android_sync;
+#[cfg(target_os = "android")]
+mod lock_bridge;
+#[cfg(target_os = "android")]
+mod platform;
 
 /// Runs the Tauri application.
 ///
@@ -21,20 +28,43 @@ pub fn run() {
     // per task and has no second-process launch to fold back into the first.
     #[cfg(not(target_os = "android"))]
     {
-        builder = builder.plugin(tauri_plugin_single_instance::init(
-            |app, _arguments, _directory| {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.set_focus();
-                }
-            },
-        ));
+        builder = builder
+            .plugin(tauri_plugin_single_instance::init(
+                |app, _arguments, _directory| {
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.set_focus();
+                    }
+                },
+            ))
+            .plugin(tauri_plugin_dialog::init());
+    }
+
+    // Android installs the bridge the platform commands use for biometrics,
+    // the document picker, and notification permission.
+    #[cfg(target_os = "android")]
+    {
+        builder = builder.plugin(platform::plugin());
     }
 
     builder
         .setup(|app| {
             let data_directory = data_directory(app)?;
-            let service = LedgerService::new(data_directory, key_protector()?)?;
-            app.manage(clients_ipc::AppState::new(service));
+            let settings = DeviceSettings::load_or_default(&data_directory);
+            let mut service = LedgerService::new(data_directory, key_protector()?)?;
+            if settings.app_lock_enabled {
+                // The lock starts engaged: the ledger stays closed, without key
+                // material in memory, until the interface unlocks it.
+                service.close_active();
+            }
+            if app.try_state::<clients_ipc::PlatformState>().is_none() {
+                app.manage(clients_ipc::PlatformState::unsupported());
+            }
+            app.manage(clients_ipc::AppState::with_lock(
+                service,
+                settings.app_lock_enabled,
+            ));
+            #[cfg(target_os = "android")]
+            lock_bridge::install(app.handle().clone());
             Ok(())
         })
         .invoke_handler(clients_ipc::builder().invoke_handler())

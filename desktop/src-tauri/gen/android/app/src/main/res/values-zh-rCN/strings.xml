@@ -1,0 +1,5 @@
+<resources>
+    <string name="sync_channel_name">"后台同步"</string>
+    <string name="sync_failure_title">"同步失败"</string>
+    <string name="sync_failure_body">"打开 Bluewhale 查看问题；你的数据仍保存在本机。"</string>
+</resources>

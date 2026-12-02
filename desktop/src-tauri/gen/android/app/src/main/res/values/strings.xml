@@ -1,4 +1,7 @@
 <resources>
     <string name="app_name">"Bluewhale"</string>
     <string name="main_activity_title">"Bluewhale"</string>
+    <string name="sync_channel_name">"Background sync"</string>
+    <string name="sync_failure_title">"Sync failed"</string>
+    <string name="sync_failure_body">"Open Bluewhale to review the problem; your data stays on this device."</string>
 </resources>
