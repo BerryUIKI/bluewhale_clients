@@ -10,6 +10,7 @@ test-results/
 .env.*
 !.env.example
 **/src-tauri/gen/android/.gradle/
+**/src-tauri/gen/android/.kotlin/
 **/src-tauri/gen/android/build/
 **/src-tauri/gen/android/app/build/
 **/src-tauri/gen/android/local.properties
@@ -23,3 +24,4 @@ Thumbs.db
 
 # End-to-end screenshots and measurements.
 e2e/desktop/artifacts/
+e2e/android/artifacts/

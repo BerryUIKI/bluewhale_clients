@@ -1,0 +1,9 @@
+# The Kotlin glue under src/main/**/generated is committed so the Windows build
+# script can assemble without running the Tauri CLI. Regenerate it with
+# `pnpm --filter @bluewhale/desktop tauri android init --ci` after upgrading
+# Tauri, and commit the result. Everything else here is written by a build.
+/src/main/jniLibs/**/*.so
+/src/main/assets/tauri.conf.json
+/tauri.build.gradle.kts
+/proguard-tauri.pro
+/tauri.properties
