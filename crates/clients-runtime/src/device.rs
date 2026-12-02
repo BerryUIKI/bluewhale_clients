@@ -1,8 +1,9 @@
 //! Device preferences stored beside the ledger catalog.
 //!
 //! These settings belong to the device rather than to one ledger: whether a
-//! sync failure produces a notification, and whether the application lock is
-//! enabled. They never contain financial data.
+//! sync failure produces a notification, whether the application lock is
+//! enabled, and how long the lock waits after the application leaves the
+//! foreground. They never contain financial data.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,6 +11,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 const SETTINGS_FILE: &str = "device.json";
+
+/// The longest accepted grace period, in seconds.
+pub const MAXIMUM_LOCK_GRACE_SECONDS: u32 = 3600;
 
 /// Device-level preferences.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,6 +23,12 @@ pub struct DeviceSettings {
     pub notify_sync_failures: bool,
     /// Whether the application lock is enabled.
     pub app_lock_enabled: bool,
+    /// How long the lock waits after the application leaves the foreground.
+    ///
+    /// Zero locks on returning from any background trip. The ledger is closed
+    /// as soon as the application leaves the foreground either way; only the
+    /// authentication prompt is deferred.
+    pub app_lock_grace_seconds: u32,
 }
 
 /// A failure from the device settings file.
@@ -70,7 +80,15 @@ impl DeviceSettings {
         Self::load(data_dir).unwrap_or_default()
     }
 
-    /// Saves the settings atomically.
+    /// Returns the grace period as a duration, capped at the accepted maximum.
+    #[must_use]
+    pub fn lock_grace(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(u64::from(
+            self.app_lock_grace_seconds.min(MAXIMUM_LOCK_GRACE_SECONDS),
+        ))
+    }
+
+    /// Saves the settings atomically, capping the grace period.
     ///
     /// # Errors
     ///
@@ -78,8 +96,12 @@ impl DeviceSettings {
     /// written.
     pub fn save(&self, data_dir: &Path) -> Result<(), DeviceSettingsError> {
         let path = Self::path(data_dir);
+        let normalized = Self {
+            app_lock_grace_seconds: self.app_lock_grace_seconds.min(MAXIMUM_LOCK_GRACE_SECONDS),
+            ..*self
+        };
         let bytes =
-            serde_json::to_vec_pretty(self).map_err(|_| DeviceSettingsError::WriteFailed)?;
+            serde_json::to_vec_pretty(&normalized).map_err(|_| DeviceSettingsError::WriteFailed)?;
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|_| DeviceSettingsError::WriteFailed)?;
         }
@@ -102,6 +124,8 @@ mod tests {
         let settings = DeviceSettings::load(directory.path()).unwrap();
         assert!(!settings.notify_sync_failures);
         assert!(!settings.app_lock_enabled);
+        assert_eq!(settings.app_lock_grace_seconds, 0);
+        assert_eq!(settings.lock_grace(), std::time::Duration::ZERO);
     }
 
     #[test]
@@ -110,9 +134,27 @@ mod tests {
         let settings = DeviceSettings {
             notify_sync_failures: true,
             app_lock_enabled: true,
+            app_lock_grace_seconds: 30,
         };
         settings.save(directory.path()).unwrap();
         assert_eq!(DeviceSettings::load(directory.path()).unwrap(), settings);
+    }
+
+    #[test]
+    fn the_grace_period_is_capped_when_saved() {
+        let directory = tempfile::tempdir().unwrap();
+        let settings = DeviceSettings {
+            notify_sync_failures: false,
+            app_lock_enabled: true,
+            app_lock_grace_seconds: MAXIMUM_LOCK_GRACE_SECONDS + 600,
+        };
+        settings.save(directory.path()).unwrap();
+        let stored = DeviceSettings::load(directory.path()).unwrap();
+        assert_eq!(stored.app_lock_grace_seconds, MAXIMUM_LOCK_GRACE_SECONDS);
+        assert_eq!(
+            stored.lock_grace(),
+            std::time::Duration::from_secs(u64::from(MAXIMUM_LOCK_GRACE_SECONDS))
+        );
     }
 
     #[test]
@@ -126,6 +168,7 @@ mod tests {
         let settings = DeviceSettings::load(directory.path()).unwrap();
         assert!(settings.app_lock_enabled);
         assert!(!settings.notify_sync_failures);
+        assert_eq!(settings.app_lock_grace_seconds, 0);
     }
 
     #[test]

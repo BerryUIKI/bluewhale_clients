@@ -1099,6 +1099,8 @@ export type DeviceSettingsDto = {
 	notifySyncFailures: boolean,
 	/**  Whether the application lock is enabled. */
 	appLockEnabled: boolean,
+	/**  How long the lock waits after the application leaves the foreground. */
+	appLockGraceSeconds: number,
 };
 
 /**

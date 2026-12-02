@@ -176,6 +176,31 @@ impl LedgerService {
         data_dir: impl Into<PathBuf>,
         protector: Box<dyn KeyProtector>,
     ) -> Result<Self, LedgerError> {
+        Self::build(data_dir, protector, true)
+    }
+
+    /// Opens the service without opening the active ledger.
+    ///
+    /// The application lock uses this at startup: the catalog is available for
+    /// the lock state, but no database is decrypted and no key stays in memory
+    /// until the user unlocks. [`Self::reopen_active`] opens the selected
+    /// ledger afterwards.
+    ///
+    /// # Errors
+    ///
+    /// Returns an internal error when the data directory cannot be created.
+    pub fn new_closed(
+        data_dir: impl Into<PathBuf>,
+        protector: Box<dyn KeyProtector>,
+    ) -> Result<Self, LedgerError> {
+        Self::build(data_dir, protector, false)
+    }
+
+    fn build(
+        data_dir: impl Into<PathBuf>,
+        protector: Box<dyn KeyProtector>,
+        open_active: bool,
+    ) -> Result<Self, LedgerError> {
         let data_dir = data_dir.into();
         fs::create_dir_all(data_dir.join("ledgers")).map_err(|_| LedgerError::Internal)?;
         let store = CatalogStore::new(&data_dir);
@@ -199,7 +224,8 @@ impl LedgerService {
             failures: BTreeMap::new(),
             catalog_error,
         };
-        if service.catalog_error.is_none()
+        if open_active
+            && service.catalog_error.is_none()
             && let Some(descriptor) = active_descriptor
         {
             match service.open_ledger(&descriptor) {
@@ -870,6 +896,23 @@ mod tests {
                 .is_some_and(|entries| !entries.is_empty())
         );
         assert_eq!(document["transactions"].as_array().map(Vec::len), Some(0));
+    }
+
+    #[test]
+    fn a_locked_startup_does_not_open_the_active_ledger() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut service = service(&directory);
+        service.create(request("Household")).unwrap();
+
+        let mut locked =
+            LedgerService::new_closed(directory.path().to_path_buf(), Box::new(FakeProtector))
+                .unwrap();
+        assert!(locked.active_database().is_none());
+        assert_eq!(locked.active_profile(), None);
+        assert_eq!(locked.list().unwrap().ledgers.len(), 1);
+
+        locked.reopen_active().unwrap();
+        assert_eq!(locked.active_profile().unwrap().name, "Household");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Ledger catalog commands and presentation DTOs.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use clients_runtime::{
     CreateLedgerRequest, DefaultContent, LedgerError, LedgerList, LedgerService, LedgerStatus,
@@ -11,10 +11,33 @@ use serde::Deserialize;
 
 use crate::{CommandError, CommandErrorDetail, ErrorCode};
 
+/// How the application lock treats the ledger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LockPhase {
+    /// The ledger is open and commands may use it.
+    Unlocked,
+    /// The application left the foreground: the ledger is closed but may be
+    /// reopened without authentication until the deadline.
+    Grace { deadline: Instant },
+    /// The ledger is closed and needs an authentication prompt to reopen.
+    Locked,
+}
+
+/// What happened when the application returned to the foreground.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForegroundOutcome {
+    /// No lock was involved and the ledger stayed open.
+    Unlocked,
+    /// The ledger was reopened within the grace period.
+    Reopened,
+    /// The grace period elapsed, or reopening failed; the lock screen shows.
+    Locked,
+}
+
 /// The application state shared by the Tauri commands.
 pub struct AppState {
     ledgers: Mutex<LedgerService>,
-    locked: AtomicBool,
+    phase: Mutex<LockPhase>,
 }
 
 impl AppState {
@@ -25,18 +48,37 @@ impl AppState {
     }
 
     /// Creates the state, optionally starting locked.
+    ///
+    /// A locked start closes the ledger the service was opened with, so the
+    /// caller cannot accidentally keep key material in memory.
     #[must_use]
-    pub fn with_lock(ledgers: LedgerService, locked: bool) -> Self {
+    pub fn with_lock(mut ledgers: LedgerService, locked: bool) -> Self {
+        if locked {
+            // The lock starts engaged: the ledger stays closed, without key
+            // material in memory, until the interface unlocks it.
+            ledgers.close_active();
+        }
         Self {
             ledgers: Mutex::new(ledgers),
-            locked: AtomicBool::new(locked),
+            phase: Mutex::new(if locked {
+                LockPhase::Locked
+            } else {
+                LockPhase::Unlocked
+            }),
         }
     }
 
     /// Returns whether the application lock currently closes the ledger.
+    ///
+    /// A grace period counts as unlocked: the ledger is briefly closed while
+    /// the application is in the background, but it reopens without a prompt.
     #[must_use]
     pub fn is_locked(&self) -> bool {
-        self.locked.load(Ordering::SeqCst)
+        matches!(self.phase(), Some(LockPhase::Locked))
+    }
+
+    fn phase(&self) -> Option<LockPhase> {
+        self.phase.lock().ok().map(|phase| *phase)
     }
 
     /// Locks the ledger service.
@@ -74,8 +116,72 @@ impl AppState {
     pub fn lock_and_close(&self) -> Result<(), CommandError> {
         let mut service = self.lock()?;
         service.close_active();
-        self.locked.store(true, Ordering::SeqCst);
+        self.set_phase(LockPhase::Locked)?;
         Ok(())
+    }
+
+    /// Handles the application leaving the foreground.
+    ///
+    /// The ledger is closed either way; `grace` only defers the authentication
+    /// prompt. Returns whether the application is locked now, so the caller
+    /// can show the lock screen event without racing the next foreground.
+    ///
+    /// # Errors
+    ///
+    /// Returns an internal error when a lock is poisoned.
+    pub fn background(&self, grace: Duration, now: Instant) -> Result<bool, CommandError> {
+        let mut service = self.lock()?;
+        service.close_active();
+        drop(service);
+        let next = if grace.is_zero() {
+            LockPhase::Locked
+        } else {
+            LockPhase::Grace {
+                deadline: now.checked_add(grace).unwrap_or(now),
+            }
+        };
+        let mut phase = self
+            .phase
+            .lock()
+            .map_err(|_| CommandError::internal("errors.ledger_internal"))?;
+        if matches!(*phase, LockPhase::Locked) {
+            return Ok(true);
+        }
+        *phase = next;
+        Ok(matches!(next, LockPhase::Locked))
+    }
+
+    /// Handles the application returning to the foreground.
+    ///
+    /// Within the grace period the ledger reopens without authentication; after
+    /// it, the application stays locked. A failed reopen keeps the lock
+    /// engaged so the failure cannot expose a closed ledger.
+    ///
+    /// # Errors
+    ///
+    /// Returns an internal error when a lock is poisoned.
+    pub fn foreground(&self, now: Instant) -> Result<ForegroundOutcome, CommandError> {
+        let phase = self
+            .phase()
+            .ok_or_else(|| CommandError::internal("errors.ledger_internal"))?;
+        match phase {
+            LockPhase::Unlocked => Ok(ForegroundOutcome::Unlocked),
+            LockPhase::Locked => Ok(ForegroundOutcome::Locked),
+            LockPhase::Grace { deadline } if now < deadline => {
+                let mut service = self.lock()?;
+                if service.reopen_active().is_ok() {
+                    self.set_phase(LockPhase::Unlocked)?;
+                    Ok(ForegroundOutcome::Reopened)
+                } else {
+                    self.set_phase(LockPhase::Locked)?;
+                    Ok(ForegroundOutcome::Locked)
+                }
+            }
+            LockPhase::Grace { .. } => {
+                self.set_phase(LockPhase::Locked)?;
+                Ok(ForegroundOutcome::Locked)
+            }
+        }
     }
 
     /// Reopens the selected ledger and releases the application lock.
@@ -90,7 +196,16 @@ impl AppState {
         }
         let mut service = self.lock()?;
         service.reopen_active().map_err(map_ledger_error)?;
-        self.locked.store(false, Ordering::SeqCst);
+        self.set_phase(LockPhase::Unlocked)?;
+        Ok(())
+    }
+
+    fn set_phase(&self, next: LockPhase) -> Result<(), CommandError> {
+        let mut phase = self
+            .phase
+            .lock()
+            .map_err(|_| CommandError::internal("errors.ledger_internal"))?;
+        *phase = next;
         Ok(())
     }
 }
@@ -311,4 +426,144 @@ pub(crate) fn map_ledger_error(error: LedgerError) -> CommandError {
         }]);
     }
     mapped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clients_platform::{KeyProtectionError, KeyProtector};
+
+    struct FakeProtector;
+
+    impl KeyProtector for FakeProtector {
+        fn protect(&self, _context: &str, key: &[u8; 32]) -> Result<Vec<u8>, KeyProtectionError> {
+            Ok(key.to_vec())
+        }
+
+        fn unprotect(
+            &self,
+            _context: &str,
+            protected: &[u8],
+        ) -> Result<[u8; 32], KeyProtectionError> {
+            protected.try_into().map_err(|_| KeyProtectionError::Failed)
+        }
+
+        fn protect_bytes(
+            &self,
+            _context: &str,
+            bytes: &[u8],
+        ) -> Result<Vec<u8>, KeyProtectionError> {
+            Ok(bytes.to_vec())
+        }
+
+        fn unprotect_bytes(
+            &self,
+            _context: &str,
+            protected: &[u8],
+        ) -> Result<Vec<u8>, KeyProtectionError> {
+            Ok(protected.to_vec())
+        }
+    }
+
+    fn service() -> (tempfile::TempDir, LedgerService) {
+        let directory = tempfile::tempdir().unwrap();
+        let mut service =
+            LedgerService::new(directory.path().to_path_buf(), Box::new(FakeProtector)).unwrap();
+        service
+            .create(CreateLedgerRequest {
+                name: "Household".to_string(),
+                emoji: "🐳".to_string(),
+                currency_code: "USD".to_string(),
+                time_zone_identifier: "Asia/Shanghai".to_string(),
+                default_content: DefaultContent {
+                    cash_account_name: "Cash".to_string(),
+                    expense_category_names: vec!["Food".to_string()],
+                    income_category_names: vec!["Salary".to_string()],
+                },
+            })
+            .unwrap();
+        (directory, service)
+    }
+
+    fn ledger_is_open(state: &AppState) -> bool {
+        state.lock().unwrap().active_database().is_some()
+    }
+
+    #[test]
+    fn a_grace_period_reopens_without_authentication() {
+        let (_directory, service) = service();
+        let state = AppState::new(service);
+        let left = Instant::now();
+
+        assert!(!state.background(Duration::from_secs(30), left).unwrap());
+        assert!(!ledger_is_open(&state));
+        assert!(!state.is_locked());
+
+        let outcome = state.foreground(left + Duration::from_secs(5)).unwrap();
+        assert_eq!(outcome, ForegroundOutcome::Reopened);
+        assert!(ledger_is_open(&state));
+        assert!(!state.is_locked());
+    }
+
+    #[test]
+    fn an_expired_grace_period_locks_the_application() {
+        let (_directory, service) = service();
+        let state = AppState::new(service);
+        let left = Instant::now();
+
+        state.background(Duration::from_secs(30), left).unwrap();
+        let outcome = state.foreground(left + Duration::from_secs(31)).unwrap();
+        assert_eq!(outcome, ForegroundOutcome::Locked);
+        assert!(state.is_locked());
+        assert!(!ledger_is_open(&state));
+
+        state.unlock_and_reopen().unwrap();
+        assert!(!state.is_locked());
+        assert!(ledger_is_open(&state));
+    }
+
+    #[test]
+    fn no_grace_locks_as_soon_as_the_application_leaves() {
+        let (_directory, service) = service();
+        let state = AppState::new(service);
+        let left = Instant::now();
+
+        assert!(state.background(Duration::ZERO, left).unwrap());
+        assert!(state.is_locked());
+        assert!(!ledger_is_open(&state));
+
+        let outcome = state.foreground(left + Duration::from_secs(1)).unwrap();
+        assert_eq!(outcome, ForegroundOutcome::Locked);
+        assert!(state.is_locked());
+    }
+
+    #[test]
+    fn a_locked_start_stays_locked_until_authentication() {
+        let (_directory, service) = service();
+        let state = AppState::with_lock(service, true);
+        assert!(state.is_locked());
+        assert!(!ledger_is_open(&state));
+
+        let outcome = state.foreground(Instant::now()).unwrap();
+        assert_eq!(outcome, ForegroundOutcome::Locked);
+
+        state.unlock_and_reopen().unwrap();
+        assert!(!state.is_locked());
+        assert!(ledger_is_open(&state));
+    }
+
+    #[test]
+    fn leaving_while_locked_keeps_the_lock() {
+        let (_directory, service) = service();
+        let state = AppState::with_lock(service, true);
+
+        assert!(
+            state
+                .background(Duration::from_secs(30), Instant::now())
+                .unwrap()
+        );
+        assert!(state.is_locked());
+        let outcome = state.foreground(Instant::now()).unwrap();
+        assert_eq!(outcome, ForegroundOutcome::Locked);
+    }
 }

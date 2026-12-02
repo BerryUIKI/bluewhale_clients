@@ -49,6 +49,8 @@ pub struct DeviceSettingsDto {
     pub notify_sync_failures: bool,
     /// Whether the application lock is enabled.
     pub app_lock_enabled: bool,
+    /// How long the lock waits after the application leaves the foreground.
+    pub app_lock_grace_seconds: u32,
 }
 
 /// The application lock state.
@@ -177,6 +179,7 @@ impl From<clients_runtime::DeviceSettings> for DeviceSettingsDto {
         Self {
             notify_sync_failures: settings.notify_sync_failures,
             app_lock_enabled: settings.app_lock_enabled,
+            app_lock_grace_seconds: settings.app_lock_grace_seconds,
         }
     }
 }
@@ -186,6 +189,7 @@ impl From<DeviceSettingsDto> for clients_runtime::DeviceSettings {
         Self {
             notify_sync_failures: settings.notify_sync_failures,
             app_lock_enabled: settings.app_lock_enabled,
+            app_lock_grace_seconds: settings.app_lock_grace_seconds,
         }
     }
 }
@@ -209,6 +213,7 @@ mod tests {
         let dto = DeviceSettingsDto {
             notify_sync_failures: true,
             app_lock_enabled: true,
+            app_lock_grace_seconds: 30,
         };
         let settings: clients_runtime::DeviceSettings = dto.into();
         assert_eq!(DeviceSettingsDto::from(settings), dto);

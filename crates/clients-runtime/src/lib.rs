@@ -19,7 +19,7 @@ pub mod transactions;
 
 pub use catalog::{CatalogStore, LedgerCatalog, LedgerDescriptor};
 pub use clock::{SystemClock, Uuidv7Source};
-pub use device::{DeviceSettings, DeviceSettingsError};
+pub use device::{DeviceSettings, DeviceSettingsError, MAXIMUM_LOCK_GRACE_SECONDS};
 pub use error::{DashboardError, LedgerError, MasterDataError, SettingsError, TransactionError};
 pub use export::{ExportFile, export_active};
 pub use ledger::{

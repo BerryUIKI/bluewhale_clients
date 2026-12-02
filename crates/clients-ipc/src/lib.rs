@@ -35,8 +35,8 @@ pub use dashboard::{
 };
 pub use error::{CommandError, CommandErrorDetail, ErrorCode};
 pub use ledger::{
-    ActiveLedgerProfileDto, AppState, CreateLedgerRequestDto, DefaultContentDto, LedgerListDto,
-    LedgerStatusDto, LedgerSummaryDto, LedgerUnavailableDto, RemovedLedgerDto,
+    ActiveLedgerProfileDto, AppState, CreateLedgerRequestDto, DefaultContentDto, ForegroundOutcome,
+    LedgerListDto, LedgerStatusDto, LedgerSummaryDto, LedgerUnavailableDto, RemovedLedgerDto,
 };
 pub use master_data::{
     AccountCreateRequestDto, AccountDto, AccountGroupCreateRequestDto, AccountGroupDto,
