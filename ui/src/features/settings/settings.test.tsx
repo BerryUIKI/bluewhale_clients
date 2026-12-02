@@ -12,8 +12,9 @@ import {
   ledgerSettingsData,
   ledgerSummary,
 } from "../../test/fake-ipc";
+import type { FakeState } from "../../test/fake-ipc";
 
-function renderSettings(settings = ledgerSettingsData()) {
+function renderSettings(settings = ledgerSettingsData(), overrides: Partial<FakeState> = {}) {
   const household = ledgerSummary({ id: "ledger-1", name: "Household", isActive: true });
   const fake = createFakeIpc({
     ledgers: [household],
@@ -25,6 +26,7 @@ function renderSettings(settings = ledgerSettingsData()) {
       timeZoneIdentifier: "Asia/Shanghai",
     }),
     settings,
+    ...overrides,
   });
   const router = createMemoryRouter(routes, { initialEntries: ["/settings"] });
   render(
@@ -134,5 +136,59 @@ describe("settings page", () => {
     fireEvent.keyDown(window, { key: "h", altKey: true });
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+
+  it("exports the ledger and reports the saved file", async () => {
+    const { user } = renderSettings();
+    const section = await screen.findByRole("group", { name: "Export" });
+
+    await user.click(within(section).getByRole("button", { name: "Export ledger" }));
+
+    expect(await within(section).findByText(/Saved bluewhale-Household-/)).toBeTruthy();
+  });
+
+  it("enables sync-failure notifications", async () => {
+    const { fake, user } = renderSettings(ledgerSettingsData(), {
+      capabilities: {
+        export: true,
+        safExport: true,
+        notifications: true,
+        biometric: true,
+        backgroundSync: true,
+      },
+      notificationStatus: { enabled: false, permissionGranted: true, available: true },
+    });
+    const section = await screen.findByRole("group", { name: "Notifications" });
+
+    await user.click(
+      within(section).getByRole("checkbox", { name: "Notify me about sync failures" }),
+    );
+
+    await waitFor(() => expect(fake.state.notificationStatus.enabled).toBe(true));
+  });
+
+  it("hides platform sections the build does not support", async () => {
+    renderSettings();
+    await screen.findByRole("group", { name: "Export" });
+
+    expect(screen.queryByRole("group", { name: "Notifications" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "App lock" })).toBeNull();
+  });
+
+  it("disables the app lock when the device cannot authenticate", async () => {
+    renderSettings(ledgerSettingsData(), {
+      capabilities: {
+        export: true,
+        safExport: true,
+        notifications: true,
+        biometric: true,
+        backgroundSync: true,
+      },
+      appLock: { enabled: false, locked: false, available: false },
+    });
+    const section = await screen.findByRole("group", { name: "App lock" });
+
+    expect(within(section).getByRole("checkbox")).toBeDisabled();
+    expect(within(section).getByText(/Set a screen lock/)).toBeTruthy();
   });
 });

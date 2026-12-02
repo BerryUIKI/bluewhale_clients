@@ -8,6 +8,7 @@ import type {
   AccountUpdateRequestDto,
   ActiveLedgerProfileDto,
   AppInfo,
+  AppLockStatusDto,
   CategoryCreateRequestDto,
   CategoryDto,
   CategoryGroupCreateRequestDto,
@@ -20,10 +21,12 @@ import type {
   CounterpartyDto,
   CounterpartyUpdateRequestDto,
   CreateLedgerRequestDto,
+  DeviceSettingsDto,
   DashboardDto,
   DashboardRequestDto,
   ExchangeRateDto,
   ExchangeRateSetRequestDto,
+  ExportResultDto,
   LedgerListDto,
   LedgerProfileDto,
   LedgerProfileUpdateRequestDto,
@@ -32,6 +35,8 @@ import type {
   LedgerSettingsUpdateRequestDto,
   LedgerSummaryDto,
   MasterDataDto,
+  NotificationStatusDto,
+  PlatformCapabilitiesDto,
   RemovedLedgerDto,
   TagCreateRequestDto,
   TagDto,
@@ -50,6 +55,7 @@ import type {
   SyncRevokeRequestDto,
   SyncStatusDto,
   SyncVerifyRequestDto,
+  UnlockResultDto,
 } from "@bluewhale/ipc";
 
 /** The subset of the IPC surface the interface depends on. */
@@ -140,6 +146,30 @@ export interface IpcClient {
   syncRevokeDevice(request: SyncRevokeRequestDto): Promise<SyncStatusDto>;
   /** Queues entities that were saved locally but never recorded. */
   syncRepairQueue(): Promise<SyncStatusDto>;
+  /** Returns the platform features this build offers. */
+  platformCapabilities(): Promise<PlatformCapabilitiesDto>;
+  /** Returns the device preferences stored beside the ledger catalog. */
+  deviceSettings(): Promise<DeviceSettingsDto>;
+  /** Stores the device preferences. */
+  deviceSettingsUpdate(settings: DeviceSettingsDto): Promise<DeviceSettingsDto>;
+  /** Returns the application lock state. */
+  appLockStatus(): Promise<AppLockStatusDto>;
+  /** Closes the open ledger and engages the application lock. */
+  appLockLock(): Promise<AppLockStatusDto>;
+  /** Prompts for authentication and reopens the ledger. */
+  appLockUnlock(title: string, subtitle: string): Promise<UnlockResultDto>;
+  /** Returns the notification preference and permission state. */
+  notificationStatus(): Promise<NotificationStatusDto>;
+  /** Enables or disables sync-failure notifications. */
+  notificationSetEnabled(enabled: boolean): Promise<NotificationStatusDto>;
+  /** Exports the open ledger through the platform save flow. */
+  ledgerExport(): Promise<ExportResultDto>;
+  /**
+   * Subscribes to the native application-lock event.
+   *
+   * @returns A function that removes the listener.
+   */
+  onAppLocked(handler: () => void): () => void;
 }
 
 /** The injection point for the IPC client. */

@@ -8,9 +8,13 @@ import { usePreferences } from "../../lib/preferences-context";
 import type { Language, Theme } from "../../lib/preferences";
 import { useSettings } from "../../lib/settings-queries";
 import { useSyncStatus } from "../../lib/sync-queries";
+import { usePlatformCapabilities } from "../../lib/platform-queries";
+import { AppLockSection } from "./app-lock-section";
 import { ExchangeRateSection } from "./exchange-rate-section";
+import { ExportSection } from "./export-section";
 import { LedgerCurrencySection } from "./ledger-currency-section";
 import { LedgerProfileSection } from "./ledger-profile-section";
+import { NotificationSection } from "./notification-section";
 import { ShortcutsSection } from "./shortcuts-section";
 
 export function SettingsPage() {
@@ -20,6 +24,7 @@ export function SettingsPage() {
   const about = useQuery({ queryKey: ["app", "info"], queryFn: () => ipc.appInfo() });
   const settings = useSettings();
   const sync = useSyncStatus();
+  const capabilities = usePlatformCapabilities();
 
   return (
     <section className="mx-auto max-w-3xl space-y-8">
@@ -103,6 +108,10 @@ export function SettingsPage() {
       </fieldset>
 
       <SyncSettingsSection status={sync.data} />
+
+      <ExportSection />
+      {capabilities.data?.notifications ? <NotificationSection /> : null}
+      {capabilities.data?.biometric ? <AppLockSection /> : null}
 
       <ShortcutsSection />
 

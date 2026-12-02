@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { RouterProvider, createHashRouter } from "react-router-dom";
+import { LockGate } from "../features/lock/lock-gate";
 import { desktopIpcClient } from "../lib/ipc-client";
 import type { IpcClient } from "../lib/ipc-context";
 import { AppErrorBoundary } from "./error-boundary";
@@ -13,7 +14,9 @@ export function App({ ipc = desktopIpcClient }: { ipc?: IpcClient }) {
   return (
     <AppProviders ipc={ipc}>
       <AppErrorBoundary>
-        <RouterProvider router={router} />
+        <LockGate>
+          <RouterProvider router={router} />
+        </LockGate>
       </AppErrorBoundary>
     </AppProviders>
   );

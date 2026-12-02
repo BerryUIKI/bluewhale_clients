@@ -8,6 +8,8 @@ import type {
   AccountUpdateRequestDto,
   ActiveLedgerProfileDto,
   AppInfo,
+  AppLockStatusDto,
+  DeviceSettingsDto,
   CategoryCreateRequestDto,
   CategoryDto,
   CategoryGroupCreateRequestDto,
@@ -24,6 +26,10 @@ import type {
   DashboardRequestDto,
   ExchangeRateDto,
   ExchangeRateSetRequestDto,
+  ExportResultDto,
+  NotificationStatusDto,
+  PlatformCapabilitiesDto,
+  UnlockResultDto,
   LedgerListDto,
   LedgerSettingsDto,
   LedgerStatusDto,
@@ -84,6 +90,12 @@ export interface FakeState {
   lastMagicEmail: string | null;
   lastVerifiedLink: string | null;
   lastRevokedDevice: string | null;
+  capabilities: PlatformCapabilitiesDto;
+  deviceSettings: DeviceSettingsDto;
+  appLock: AppLockStatusDto;
+  notificationStatus: NotificationStatusDto;
+  exportResult: ExportResultDto;
+  lockListeners: Array<() => void>;
 }
 
 export interface FakeIpc {
@@ -293,6 +305,22 @@ export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
     lastMagicEmail: null,
     lastVerifiedLink: null,
     lastRevokedDevice: null,
+    capabilities: {
+      export: true,
+      safExport: false,
+      notifications: false,
+      biometric: false,
+      backgroundSync: false,
+    },
+    deviceSettings: { notifySyncFailures: false, appLockEnabled: false },
+    appLock: { enabled: false, locked: false, available: false },
+    notificationStatus: { enabled: false, permissionGranted: false, available: false },
+    exportResult: {
+      saved: true,
+      fileName: "bluewhale-Household-2026-12-02.json",
+      location: "C:\\Users\\tester\\Downloads\\bluewhale-Household-2026-12-02.json",
+    },
+    lockListeners: [],
     ...initial,
   };
 
@@ -986,6 +1014,38 @@ export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
       const current = state.syncStatus ?? syncStatusData();
       state.syncStatus = { ...current, lastError: null };
       return { ...state.syncStatus };
+    },
+    platformCapabilities: async () => ({ ...state.capabilities }),
+    deviceSettings: async () => ({ ...state.deviceSettings }),
+    deviceSettingsUpdate: async (settings: DeviceSettingsDto) => {
+      state.deviceSettings = { ...settings };
+      state.appLock = { ...state.appLock, enabled: settings.appLockEnabled };
+      return { ...state.deviceSettings };
+    },
+    appLockStatus: async () => ({ ...state.appLock }),
+    appLockLock: async () => {
+      state.appLock = { ...state.appLock, locked: true };
+      for (const listener of state.lockListeners) {
+        listener();
+      }
+      return { ...state.appLock };
+    },
+    appLockUnlock: async (): Promise<UnlockResultDto> => {
+      state.appLock = { ...state.appLock, locked: false };
+      return { authenticated: true, reason: null };
+    },
+    notificationStatus: async () => ({ ...state.notificationStatus }),
+    notificationSetEnabled: async (enabled: boolean) => {
+      state.notificationStatus = { ...state.notificationStatus, enabled };
+      state.deviceSettings = { ...state.deviceSettings, notifySyncFailures: enabled };
+      return { ...state.notificationStatus };
+    },
+    ledgerExport: async () => ({ ...state.exportResult }),
+    onAppLocked: (handler: () => void) => {
+      state.lockListeners.push(handler);
+      return () => {
+        state.lockListeners = state.lockListeners.filter((entry) => entry !== handler);
+      };
     },
   };
 
