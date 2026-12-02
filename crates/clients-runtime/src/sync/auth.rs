@@ -17,15 +17,33 @@ use crate::sync::transport::{HttpTransport, SyncApi, TokenSession};
 /// Returns the user-visible name of this device.
 #[must_use]
 pub fn device_name() -> String {
-    std::env::var("COMPUTERNAME")
-        .ok()
-        .map(|name| name.trim().to_string())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "Windows device".to_string())
+    #[cfg(windows)]
+    {
+        std::env::var("COMPUTERNAME")
+            .ok()
+            .map(|name| name.trim().to_string())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "Windows device".to_string())
+    }
+    #[cfg(target_os = "android")]
+    {
+        "Android device".to_string()
+    }
+    #[cfg(not(any(windows, target_os = "android")))]
+    {
+        "Windows device".to_string()
+    }
 }
 
 fn platform() -> Platform {
-    Platform::Windows
+    #[cfg(target_os = "android")]
+    {
+        Platform::Android
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Platform::Windows
+    }
 }
 
 fn now_ms() -> i64 {

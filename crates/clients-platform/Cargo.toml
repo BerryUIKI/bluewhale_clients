@@ -1,6 +1,6 @@
 [package]
 name = "clients-platform"
-description = "Platform services for the Bluewhale clients, including the Windows key protector."
+description = "Platform services for the Bluewhale clients, including the Windows and Android key protectors."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,11 @@ repository.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Matches the `jni` revision that tao (through tauri) links against.
+jni = "0.21"
+ndk-context = "0.1"
 
 # This crate holds the only unsafe code in the workspace: two Windows DPAPI
 # calls. The workspace forbids unsafe code; this crate denies it and allows the

@@ -606,6 +606,8 @@ dependencies = [
 name = "clients-platform"
 version = "0.1.0"
 dependencies = [
+ "jni",
+ "ndk-context",
  "windows",
 ]
 

@@ -3,12 +3,20 @@
 //! The crate isolates operating-system APIs behind small traits so the runtime
 //! and its tests never depend on a platform directly. On Windows the ledger
 //! database key is protected with the user-scoped Data Protection API, bound to
-//! the ledger through additional entropy.
+//! the ledger through additional entropy. On Android it is protected with an
+//! AES-256-GCM key held by the Android keystore, with the ledger context as
+//! associated data.
 
 use std::fmt;
 
+#[cfg(target_os = "android")]
+mod android;
+
 #[cfg(windows)]
 mod windows;
+
+#[cfg(target_os = "android")]
+pub use android::AndroidKeyProtector;
 
 #[cfg(windows)]
 pub use windows::WindowsKeyProtector;

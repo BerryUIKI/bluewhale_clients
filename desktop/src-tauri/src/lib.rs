@@ -1,4 +1,4 @@
-//! Desktop application entry point.
+//! Desktop and mobile application entry point.
 
 use std::path::PathBuf;
 
@@ -14,14 +14,23 @@ use tauri::Manager;
 /// path and is reported by the platform.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(
+    #[allow(unused_mut)]
+    let mut builder = tauri::Builder::default();
+
+    // One application instance is a desktop concern; Android runs one activity
+    // per task and has no second-process launch to fold back into the first.
+    #[cfg(not(target_os = "android"))]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(
             |app, _arguments, _directory| {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.set_focus();
                 }
             },
-        ))
+        ));
+    }
+
+    builder
         .setup(|app| {
             let data_directory = data_directory(app)?;
             let service = LedgerService::new(data_directory, key_protector()?)?;
@@ -30,7 +39,7 @@ pub fn run() {
         })
         .invoke_handler(clients_ipc::builder().invoke_handler())
         .run(tauri::generate_context!())
-        .expect("Bluewhale desktop failed to start");
+        .expect("Bluewhale failed to start");
 }
 
 fn data_directory(app: &tauri::App) -> Result<PathBuf, Box<dyn std::error::Error>> {
@@ -45,7 +54,12 @@ fn key_protector() -> Result<Box<dyn KeyProtector>, Box<dyn std::error::Error>> 
     Ok(Box::new(clients_platform::WindowsKeyProtector))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "android")]
 fn key_protector() -> Result<Box<dyn KeyProtector>, Box<dyn std::error::Error>> {
-    Err("the desktop client currently requires Windows".into())
+    Ok(Box::new(clients_platform::AndroidKeyProtector::new()?))
+}
+
+#[cfg(not(any(windows, target_os = "android")))]
+fn key_protector() -> Result<Box<dyn KeyProtector>, Box<dyn std::error::Error>> {
+    Err("the client currently runs on Windows and Android".into())
 }
