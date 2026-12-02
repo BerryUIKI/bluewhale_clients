@@ -25,7 +25,7 @@ export function AppShell() {
           <LedgerSwitcher />
           <nav
             aria-label={t("shell.navigation")}
-            className="flex gap-1 px-3 pb-3 md:flex-col md:pb-0"
+            className="flex flex-wrap gap-1 px-3 pb-3 md:flex-col md:flex-nowrap md:pb-0"
           >
             <NavItem to="/" end label={t("shell.home")} />
             <NavItem to="/transactions" label={t("shell.transactions")} />
