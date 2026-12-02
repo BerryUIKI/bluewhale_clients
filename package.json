@@ -14,6 +14,8 @@
     "e2e": "node e2e/desktop/run.mjs",
     "e2e:perf": "node e2e/desktop/perf.mjs",
     "e2e:android": "node e2e/android/run.mjs",
+    "e2e:android:platform": "node e2e/android/platform.mjs",
+    "e2e:android:sync": "node e2e/android/sync.mjs",
     "dev": "pnpm --filter @bluewhale/desktop dev",
     "build": "pnpm --filter @bluewhale/desktop build"
   },
