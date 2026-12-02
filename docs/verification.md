@@ -743,3 +743,105 @@ possible`. The MSI installs per machine and needs an elevated shell, so it
   and spawns WebView2 processes but never opens the DevTools endpoint, with or
   without an explicit user-data directory; the suite therefore runs locally.
 - **Android packaging:** Phase 4.
+
+## Phase 4.1 Android shell and 4.3 offline flows (2026-12-01)
+
+### Changes
+
+- The Tauri 2 Android project is generated into `desktop/src-tauri/gen/android`
+  and committed with its Kotlin glue, so the Windows scripts can assemble
+  without running the Tauri CLI. The package is `com.berryui.bluewhale`; the
+  Gradle project compiles and targets API 36.
+- `clients-platform` gains `AndroidKeyProtector`. It reaches the Android
+  keystore through the Java VM that the Tauri runtime installs in `ndk-context`,
+  generates a 256-bit AES-GCM key inside the keystore, and binds each blob to its
+  ledger with the ledger context as associated data. A protected 32-byte key is
+  a 61-byte blob (version byte, 12-byte IV, ciphertext, 16-byte tag).
+- The desktop shell stops compiling the single-instance plugin on Android, and
+  sync device registration reports `android` and "Android device".
+- The shell navigation wraps at narrow widths instead of overflowing, which
+  also keeps dialogs centred on the phone-width WebView.
+- `android/build-debug.ps1` builds the interface, the Rust library for
+  `x86_64-linux-android`, copies it into the Gradle project, regenerates the
+  support files the Tauri CLI writes, removes the previous APK (a stale output
+  made Gradle leave padding behind and double the file size), and runs
+  `assembleX86_64Debug` with the Rust tasks excluded. The Tauri CLI's Android
+  build cannot be used on Windows: it sets `TARGET_CC` to a path whose
+  backslashes MSYS2 `make` strips while compiling the vendored OpenSSL.
+- `android/run-emulator.ps1` boots the AVD, installs the APK, launches the
+  application, and forwards the WebView DevTools socket for manual inspection.
+- The offline flows moved to `e2e/flows.mjs` and are shared with
+  `e2e/android/run.mjs`, which drives them through Playwright's Android WebView
+  support, checks hardware back, kills the process with `am force-stop`, and
+  reads the ledger files back through `run-as`.
+
+### Commands and results
+
+| Command                                                                                           | Result                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cargo check --target x86_64-linux-android -p clients-platform -p clients-runtime -p clients-ipc` | Passed in 9m07s, including vendored OpenSSL and SQLCipher for the target.                                                                   |
+| `pwsh -File android/build-debug.ps1`                                                              | First build 12m00s, APK 257,065,290 bytes; after deleting the app build directory, 257,065,286 bytes. Incremental builds finish in seconds. |
+| `adb install` and `am start -W`                                                                   | The APK installed; the first cold start took 4,554 ms. The end-to-end run measured 1,429 ms after clearing the data.                        |
+| `node e2e/android/run.mjs`                                                                        | 12 steps passed: nine shared flows, hardware back, reopen after `am force-stop` (warm start 1,241 ms), and the on-device files.             |
+| `pnpm e2e`                                                                                        | 11 desktop steps passed against the rebuilt application.                                                                                    |
+| `pnpm format`, `pnpm lint`, `pnpm typecheck`, `pnpm test`                                         | Clean; 17 files and 87 tests passed.                                                                                                        |
+| `cargo fmt --all --check`                                                                         | Clean.                                                                                                                                      |
+| `cargo clippy --workspace --all-targets -- -D warnings`                                           | Clean.                                                                                                                                      |
+| `cargo test --workspace`                                                                          | 92 tests passed.                                                                                                                            |
+| `cargo deny --offline check`                                                                      | Advisories, bans, licenses, and sources ok, using the cached advisory database; the local proxy was down, so it was not refreshed.          |
+
+### Emulator check
+
+1. Device: `sdk_gphone64_x86_64`, Android 16 (API 36), x86_64, 1080×2400 at
+   420 dpi (Pixel 6 AVD `bluewhale-api36`, phone-width layout).
+2. The application installed and started; the first-run setup screen rendered
+   the shared interface with the Android system status bar.
+3. The twelve steps above passed, including axe scans (`wcag2a`, `wcag2aa`,
+   no serious or critical findings) on the overview, transaction history,
+   reports, settings, and sync screens at phone width.
+4. Hardware back (`adb shell input keyevent 4`) returned from Reports to the
+   Sync screen; Tauri's Android plugin walks the WebView history and closes the
+   activity at the root.
+5. `am force-stop` followed by `am start -W` reopened the last ledger ("Home")
+   with its transactions ("Lunch with Alex") and a balance, so the
+   keystore-wrapped key and the SQLCipher database reopen after process death.
+6. `run-as com.berryui.bluewhale ls -lR ledgers` shows one ledger directory with
+   `ledger.db` (4,096 bytes plus WAL), `ledger.db-shm`, `ledger.db-wal`, and
+   `ledger.key` (61 bytes).
+
+### Observations
+
+- The first build compiles OpenSSL and SQLCipher for the target and took twelve
+  minutes; later builds reuse them.
+- The emulator's package state became inconsistent across sessions: sideloaded
+  APKs installed but no third-party activity resolved (`START_CLASS_NOT_FOUND`),
+  while system applications started. Restarting with `-wipe-data` fixed it; the
+  Android README records the symptom.
+- Platform 37 in the SDK is a preview; an APK built with compileSdk 37 installed
+  but could not be started on the API 36 release image, so the project targets 36.
+- Playwright's `connectOverCDP` cannot attach to the Android WebView browser
+  endpoint (`Browser.setDownloadBehavior` is unsupported), so the runner uses
+  the experimental `_android` API and the WebView's page target instead.
+- A freshly started WebView exposes its DevTools socket before its page target;
+  the runner races `page()` with a timeout and retries, and it reopens the
+  Playwright device after `am force-stop` so the relaunched WebView is
+  discovered.
+
+### Not verified in this environment
+
+- **Other Android versions and physical devices:** only the API 36 x86_64
+  emulator; minimum SDK is 24, but nothing ran on API 24–35 or on arm64
+  hardware.
+- **Device sync and app lock:** the sync screen renders, but sign-in, sync,
+  conflicts, and device management were not exercised on Android, and there is
+  no BiometricPrompt lock yet.
+- **Background work, export, notifications:** WorkManager, SAF export, and
+  notifications are deferred.
+- **TalkBack and 10k performance:** no screen-reader pass and no large-ledger
+  measurement on the device.
+- **Signed AAB and device matrix:** no upload key was used in this increment and
+  no Play upload was attempted.
+- **Advisory database refresh:** `cargo deny` used the cached database because
+  the configured local proxy was not running.
+- **Android CI:** the Gradle build runs locally on Windows only; no Android job
+  is part of CI yet.
