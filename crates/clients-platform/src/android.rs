@@ -94,8 +94,27 @@ fn with_env<T>(
     result
 }
 
+/// The Java VM recorded for callers that run without an Android activity,
+/// such as the background sync worker. Stored as a pointer so the static stays
+/// `Sync`; the VM lives for the lifetime of the process.
+static INSTALLED_VM: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+
+/// Records the process JavaVM for keystore access outside an activity.
+///
+/// The Tauri runtime installs the VM in `ndk-context` when an activity is
+/// created. A WorkManager worker has no activity, so its JNI entry point calls
+/// this before using [`AndroidKeyProtector`]. The first call wins.
+pub fn install_java_vm(vm: &jni::JavaVM) {
+    let _ = INSTALLED_VM.set(vm.get_java_vm_pointer() as usize);
+}
+
 #[allow(unsafe_code)]
 fn vm() -> Result<jni::JavaVM, KeyProtectionError> {
+    if let Some(installed) = INSTALLED_VM.get() {
+        let pointer = *installed as *mut jni::sys::JavaVM;
+        return unsafe { jni::JavaVM::from_raw(pointer) }
+            .map_err(|_| KeyProtectionError::Unavailable);
+    }
     // `android_context` panics when Tauri has not installed the context yet;
     // report that as an unavailable keystore instead of unwinding.
     let pointer = std::panic::catch_unwind(|| ndk_context::android_context().vm())

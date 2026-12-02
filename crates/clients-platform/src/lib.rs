@@ -16,7 +16,7 @@ mod android;
 mod windows;
 
 #[cfg(target_os = "android")]
-pub use android::AndroidKeyProtector;
+pub use android::{AndroidKeyProtector, install_java_vm};
 
 #[cfg(windows)]
 pub use windows::WindowsKeyProtector;
