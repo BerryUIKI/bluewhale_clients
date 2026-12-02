@@ -477,16 +477,16 @@ export function ledgerExport(): Promise<ExportResultDto> {
 }
 
 /**
- * Subscribes to the event the native side emits when the application lock is
- * engaged. Returns an unsubscribe function; outside Tauri it does nothing.
+ * Subscribes to an event the native side emits. Returns an unsubscribe
+ * function; outside Tauri it does nothing.
  */
-export function onAppLocked(handler: () => void): () => void {
+function onNativeEvent(name: string, handler: () => void): () => void {
   if (!isTauri()) {
     return () => {};
   }
   let unlisten: UnlistenFn | null = null;
   let cancelled = false;
-  void listen("app-locked", () => handler()).then((stop) => {
+  void listen(name, () => handler()).then((stop) => {
     if (cancelled) {
       stop();
     } else {
@@ -497,4 +497,21 @@ export function onAppLocked(handler: () => void): () => void {
     cancelled = true;
     unlisten?.();
   };
+}
+
+/**
+ * Subscribes to the event the native side emits when the application lock is
+ * engaged. Returns an unsubscribe function; outside Tauri it does nothing.
+ */
+export function onAppLocked(handler: () => void): () => void {
+  return onNativeEvent("app-locked", handler);
+}
+
+/**
+ * Subscribes to the event the native side emits when the application returns
+ * to the foreground. Returns an unsubscribe function; outside Tauri it does
+ * nothing.
+ */
+export function onAppResumed(handler: () => void): () => void {
+  return onNativeEvent("app-resumed", handler);
 }

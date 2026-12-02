@@ -29,6 +29,7 @@ import {
   ledgerSwitch,
   masterData,
   onAppLocked,
+  onAppResumed,
   settingsLoad,
   settingsProfileUpdate,
   settingsUpdate,
@@ -110,4 +111,5 @@ export const desktopIpcClient: IpcClient = {
   notificationSetEnabled,
   ledgerExport,
   onAppLocked,
+  onAppResumed,
 };

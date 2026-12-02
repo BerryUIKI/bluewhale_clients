@@ -6,6 +6,21 @@ import {
   useDeviceSettingsUpdate,
 } from "../../lib/platform-queries";
 
+const graceOptions = [0, 30, 60, 300] as const;
+
+function graceLabelKey(seconds: number): string {
+  switch (seconds) {
+    case 30:
+      return "settings.appLockGrace30";
+    case 60:
+      return "settings.appLockGrace60";
+    case 300:
+      return "settings.appLockGrace300";
+    default:
+      return "settings.appLockGraceImmediately";
+  }
+}
+
 /** The opt-in application lock. */
 export function AppLockSection() {
   const { t } = useTranslation();
@@ -14,6 +29,8 @@ export function AppLockSection() {
   const update = useDeviceSettingsUpdate();
   const available = status.data?.available ?? false;
   const enabled = status.data?.enabled ?? false;
+  const configuredGrace = settings.data?.appLockGraceSeconds ?? 0;
+  const grace = graceOptions.some((option) => option === configuredGrace) ? configuredGrace : 0;
 
   return (
     <fieldset className="rounded-lg border border-line bg-surface p-6">
@@ -37,6 +54,32 @@ export function AppLockSection() {
           {t("settings.appLockLabel")}
         </label>
       </div>
+      {enabled && settings.data ? (
+        <div className="mt-4 space-y-1">
+          <label htmlFor="app-lock-grace" className="block text-sm font-medium">
+            {t("settings.appLockGrace")}
+          </label>
+          <select
+            id="app-lock-grace"
+            className="input"
+            value={grace}
+            disabled={!available || update.isPending}
+            onChange={(event) => {
+              update.mutate({
+                ...settings.data,
+                appLockGraceSeconds: Number(event.target.value),
+              });
+            }}
+          >
+            {graceOptions.map((seconds) => (
+              <option key={seconds} value={seconds}>
+                {t(graceLabelKey(seconds))}
+              </option>
+            ))}
+          </select>
+          <p className="text-xs text-muted">{t("settings.appLockGraceHint")}</p>
+        </div>
+      ) : null}
       {!available ? (
         <p className="mt-2 text-sm text-muted">{t("settings.appLockUnavailable")}</p>
       ) : null}

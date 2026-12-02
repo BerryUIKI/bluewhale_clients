@@ -170,6 +170,8 @@ export interface IpcClient {
    * @returns A function that removes the listener.
    */
   onAppLocked(handler: () => void): () => void;
+  /** Subscribes to the event emitted when the application returns to the foreground. */
+  onAppResumed(handler: () => void): () => void;
 }
 
 /** The injection point for the IPC client. */

@@ -22,13 +22,19 @@ export function LockGate({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const status = useAppLockStatus();
 
-  useEffect(
-    () =>
-      ipc.onAppLocked(() => {
-        void client.invalidateQueries({ queryKey: platformKeys.appLock });
-      }),
-    [ipc, client],
-  );
+  useEffect(() => {
+    const stopLocked = ipc.onAppLocked(() => {
+      void client.invalidateQueries({ queryKey: platformKeys.appLock });
+    });
+    const stopResumed = ipc.onAppResumed(() => {
+      // A background sync may have changed anything the interface shows.
+      void client.invalidateQueries();
+    });
+    return () => {
+      stopLocked();
+      stopResumed();
+    };
+  }, [ipc, client]);
 
   if (status.isPending) {
     return (

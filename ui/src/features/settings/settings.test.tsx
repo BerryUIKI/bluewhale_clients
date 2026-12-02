@@ -175,6 +175,32 @@ describe("settings page", () => {
     expect(screen.queryByRole("group", { name: "App lock" })).toBeNull();
   });
 
+  it("stores the lock grace period", async () => {
+    const { fake, user } = renderSettings(ledgerSettingsData(), {
+      capabilities: {
+        export: true,
+        safExport: true,
+        notifications: true,
+        biometric: true,
+        backgroundSync: true,
+      },
+      appLock: { enabled: true, locked: false, available: true },
+      deviceSettings: {
+        notifySyncFailures: false,
+        appLockEnabled: true,
+        appLockGraceSeconds: 0,
+      },
+    });
+    const section = await screen.findByRole("group", { name: "App lock" });
+
+    await user.selectOptions(
+      within(section).getByRole("combobox", { name: "Lock after leaving the app" }),
+      "30",
+    );
+
+    await waitFor(() => expect(fake.state.deviceSettings.appLockGraceSeconds).toBe(30));
+  });
+
   it("disables the app lock when the device cannot authenticate", async () => {
     renderSettings(ledgerSettingsData(), {
       capabilities: {

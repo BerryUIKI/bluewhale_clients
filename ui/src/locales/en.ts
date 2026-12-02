@@ -436,6 +436,13 @@ export const en = {
       "Require your fingerprint, face, or device PIN when the app opens or returns from the background.",
     appLockLabel: "Lock the app when it is not in the foreground",
     appLockUnavailable: "Set a screen lock on this device to use the app lock.",
+    appLockGrace: "Lock after leaving the app",
+    appLockGraceHint:
+      "The ledger closes as soon as the app leaves the foreground; this only sets when the unlock prompt appears.",
+    appLockGraceImmediately: "Immediately",
+    appLockGrace30: "After 30 seconds",
+    appLockGrace60: "After 1 minute",
+    appLockGrace300: "After 5 minutes",
     language: "Language",
     languageDescription: "Choose the language of the interface.",
     appearance: "Appearance",

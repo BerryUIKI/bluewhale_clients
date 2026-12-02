@@ -96,6 +96,7 @@ export interface FakeState {
   notificationStatus: NotificationStatusDto;
   exportResult: ExportResultDto;
   lockListeners: Array<() => void>;
+  resumeListeners: Array<() => void>;
 }
 
 export interface FakeIpc {
@@ -312,7 +313,7 @@ export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
       biometric: false,
       backgroundSync: false,
     },
-    deviceSettings: { notifySyncFailures: false, appLockEnabled: false },
+    deviceSettings: { notifySyncFailures: false, appLockEnabled: false, appLockGraceSeconds: 0 },
     appLock: { enabled: false, locked: false, available: false },
     notificationStatus: { enabled: false, permissionGranted: false, available: false },
     exportResult: {
@@ -321,6 +322,7 @@ export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
       location: "C:\\Users\\tester\\Downloads\\bluewhale-Household-2026-12-02.json",
     },
     lockListeners: [],
+    resumeListeners: [],
     ...initial,
   };
 
@@ -1045,6 +1047,12 @@ export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
       state.lockListeners.push(handler);
       return () => {
         state.lockListeners = state.lockListeners.filter((entry) => entry !== handler);
+      };
+    },
+    onAppResumed: (handler: () => void) => {
+      state.resumeListeners.push(handler);
+      return () => {
+        state.resumeListeners = state.resumeListeners.filter((entry) => entry !== handler);
       };
     },
   };
