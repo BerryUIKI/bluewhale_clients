@@ -50,6 +50,16 @@ class SaveExportArgs {
 class PlatformPlugin(private val activity: Activity) : Plugin(activity) {
   private var pendingExport: SaveExportArgs? = null
 
+  companion object {
+    /**
+     * Whether the document picker is open. The picker is a system flow the
+     * application started, so the activity stopping for it must not engage the
+     * application lock.
+     */
+    @Volatile
+    var documentPickerActive: Boolean = false
+  }
+
   @Command
   fun status(invoke: Invoke) {
     val manager = BiometricManager.from(activity)
@@ -114,10 +124,12 @@ class PlatformPlugin(private val activity: Activity) : Plugin(activity) {
       type = "application/json"
       putExtra(Intent.EXTRA_TITLE, args.fileName)
     }
+    documentPickerActive = true
     try {
       startActivityForResult(invoke, intent, "saveExportResult")
     } catch (error: Exception) {
       pendingExport = null
+      documentPickerActive = false
       invoke.reject("Could not open the document picker")
     }
   }
@@ -126,6 +138,7 @@ class PlatformPlugin(private val activity: Activity) : Plugin(activity) {
   fun saveExportResult(invoke: Invoke?, result: ActivityResult) {
     val args = pendingExport
     pendingExport = null
+    documentPickerActive = false
     if (invoke == null) {
       return
     }

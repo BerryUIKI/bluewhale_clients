@@ -10,13 +10,19 @@ class MainActivity : TauriActivity() {
     BackgroundSync.schedule(applicationContext)
   }
 
-  override fun onUserLeaveHint() {
-    super.onUserLeaveHint()
-    // The user is leaving the task: engage the app lock if it is enabled.
-    LockBridge.requestLock()
+  override fun onStart() {
+    super.onStart()
+    // Returning to the task reopens the ledger within the grace period or
+    // leaves the application locked.
+    LockBridge.requestForeground()
   }
 
   override fun onStop() {
+    // Configuration changes recreate the activity; the document picker is a
+    // system flow the application started, so neither counts as leaving.
+    if (!isChangingConfigurations && !PlatformPlugin.documentPickerActive) {
+      LockBridge.requestBackground()
+    }
     super.onStop()
     // Leaving the app is a good moment to push local edits in the background.
     BackgroundSync.syncSoon(applicationContext)

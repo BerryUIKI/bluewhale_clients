@@ -50,12 +50,13 @@ pub fn run() {
         .setup(|app| {
             let data_directory = data_directory(app)?;
             let settings = DeviceSettings::load_or_default(&data_directory);
-            let mut service = LedgerService::new(data_directory, key_protector()?)?;
-            if settings.app_lock_enabled {
-                // The lock starts engaged: the ledger stays closed, without key
-                // material in memory, until the interface unlocks it.
-                service.close_active();
-            }
+            // With the lock enabled the ledger is never opened at startup: the
+            // lock screen unlocks it, so no key material exists before then.
+            let service = if settings.app_lock_enabled {
+                LedgerService::new_closed(data_directory, key_protector()?)
+            } else {
+                LedgerService::new(data_directory, key_protector()?)
+            }?;
             if app.try_state::<clients_ipc::PlatformState>().is_none() {
                 app.manage(clients_ipc::PlatformState::unsupported());
             }

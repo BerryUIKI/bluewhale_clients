@@ -1,25 +1,38 @@
 package com.berryui.bluewhale
 
 /**
- * Asks the Rust side to engage the application lock when the user leaves the
- * task. The lock closes the ledger and tells the interface to show its lock
- * screen.
+ * Reports the activity lifecycle to the Rust side so the application lock can
+ * close the ledger when the application leaves the foreground and reopen it
+ * (with or without an authentication prompt) when it returns.
  */
 object LockBridge {
   init {
     System.loadLibrary("bluewhale_desktop_lib")
   }
 
-  /** Engages the lock when the app lock is enabled. */
+  /** Reports that the activity is no longer visible. */
   @JvmStatic
-  fun requestLock() {
+  fun requestBackground() {
     try {
-      nativeLock()
+      nativeBackground()
     } catch (error: UnsatisfiedLinkError) {
       // The Rust side is not loaded yet; the next launch starts locked.
     }
   }
 
+  /** Reports that the activity is visible again. */
   @JvmStatic
-  private external fun nativeLock()
+  fun requestForeground() {
+    try {
+      nativeForeground()
+    } catch (error: UnsatisfiedLinkError) {
+      // Nothing to resume; the interface still reads its lock status.
+    }
+  }
+
+  @JvmStatic
+  private external fun nativeBackground()
+
+  @JvmStatic
+  private external fun nativeForeground()
 }
