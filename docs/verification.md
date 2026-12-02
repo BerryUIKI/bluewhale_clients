@@ -899,6 +899,7 @@ possible`. The MSI installs per machine and needs an elevated shell, so it
 | `node e2e/android/run.mjs`                                                                        | 12 offline steps passed on the new build.                                                                                                                                                                                                       |
 | `pnpm e2e`                                                                                        | 11 desktop steps passed on the rebuilt application.                                                                                                                                                                                             |
 | Windows export (manual)                                                                           | The native Save As dialog appeared; the file was written at the chosen path (2,851 bytes, `export_version` 1, profile Household, one account) and the interface reported the saved file.                                                        |
+| GitHub Actions on `eba24fb`                                                                       | UI CI passed in 1 min 0 s; Windows desktop CI passed in 5 min 29 s; Core CI on `7c07400` passed in 1 min 50 s.                                                                                                                                  |
 
 ### Emulator checks
 
