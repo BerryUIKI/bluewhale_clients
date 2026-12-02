@@ -368,7 +368,7 @@ fn enable_inner(
     state.bootstrapped = true;
     state.save(&paths.ledger_state(ledger_key))?;
 
-    sync_active(ledgers, transport, ledger_id, paths, ledger_key).map(|_| ())
+    sync_ledger(ledgers, transport, ledger_id, paths, ledger_key).map(|_| ())
 }
 
 /// Pushes local changes, pulls remote ones, and acknowledges the cursor.
@@ -383,7 +383,7 @@ pub fn sync_now(
 ) -> Result<SyncOutcomeSummary, SyncError> {
     let (ledger_id, ledger_key) = active_ledger(ledgers)?;
     let paths = SyncPaths::new(ledgers.data_dir());
-    let result = sync_active(ledgers, transport, ledger_id, &paths, &ledger_key);
+    let result = sync_ledger(ledgers, transport, ledger_id, &paths, &ledger_key);
     if let Err(error) = &result {
         mark_error(&paths, &ledger_key, error);
     }
@@ -396,7 +396,71 @@ pub fn sync_now(
     })
 }
 
-fn sync_active(
+/// The result of one background sync pass.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BackgroundSyncSummary {
+    /// Ledgers with sync enabled that were visited.
+    pub attempted: u32,
+    /// Ledgers that synchronized successfully.
+    pub succeeded: u32,
+    /// Ledgers that failed; the error is stored on each ledger.
+    pub failed: u32,
+    /// The message key of the first failure.
+    pub first_error: Option<&'static str>,
+}
+
+/// Synchronizes every ledger this device has enabled for sync.
+///
+/// This is the entry point of the WorkManager worker: it runs without an open
+/// ledger in the interface, reaching each ledger database through
+/// [`LedgerService::with_ledger_database`]. When no server or account is
+/// configured, or no ledger is enabled, it returns an empty summary rather
+/// than an error, so a periodic run is a cheap no-op.
+///
+/// # Errors
+///
+/// Returns a [`SyncError`] when the stored configuration cannot be read. A
+/// failure of one ledger is recorded on that ledger and reported in the
+/// summary; the remaining ledgers are still attempted.
+pub fn sync_enabled_ledgers(
+    ledgers: &LedgerService,
+    transport: &dyn HttpTransport,
+) -> Result<BackgroundSyncSummary, SyncError> {
+    let paths = SyncPaths::new(ledgers.data_dir());
+    if ServerConfig::load(&paths.config())?.is_none()
+        || AccountConfig::load(&paths.account())?.is_none()
+    {
+        return Ok(BackgroundSyncSummary::default());
+    }
+    let list = ledgers.list().map_err(|_| SyncError::Internal)?;
+    let mut summary = BackgroundSyncSummary::default();
+    for ledger in list.ledgers {
+        let state = LedgerSyncState::load(&paths.ledger_state(&ledger.id))?;
+        if !state.registered {
+            continue;
+        }
+        summary.attempted = summary.attempted.saturating_add(1);
+        let ledger_id = match Uuid::parse_str(&ledger.id) {
+            Ok(id) => id,
+            Err(_) => {
+                summary.failed = summary.failed.saturating_add(1);
+                summary.first_error.get_or_insert("errors.sync_internal");
+                continue;
+            }
+        };
+        match sync_ledger(ledgers, transport, ledger_id, &paths, &ledger.id) {
+            Ok(_) => summary.succeeded = summary.succeeded.saturating_add(1),
+            Err(error) => {
+                summary.failed = summary.failed.saturating_add(1);
+                summary.first_error.get_or_insert(error.message_key());
+                mark_error(&paths, &ledger.id, &error);
+            }
+        }
+    }
+    Ok(summary)
+}
+
+fn sync_ledger(
     ledgers: &LedgerService,
     transport: &dyn HttpTransport,
     ledger_id: Uuid,
@@ -418,9 +482,10 @@ fn sync_active(
     let verifying = runner::verifying_keys(&devices)?;
     let engine_transport =
         EngineTransport::new(SyncApi::new(transport, &server.server_url), &session);
-    let outcome = ledgers.with_active_database(SyncError::NoActiveLedger, |database| {
-        runner::run(database, &material, verifying, &engine_transport)
-    })?;
+    let outcome =
+        ledgers.with_ledger_database(ledger_key, SyncError::NoActiveLedger, |database| {
+            runner::run(database, &material, verifying, &engine_transport)
+        })?;
 
     let mut state = LedgerSyncState::load(&paths.ledger_state(ledger_key))?;
     state.last_sync_at = Some(now_ms());

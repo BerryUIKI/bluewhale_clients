@@ -8,7 +8,9 @@
 pub mod catalog;
 pub mod clock;
 pub mod dashboard;
+pub mod device;
 pub mod error;
+pub mod export;
 pub mod ledger;
 pub mod master_data;
 pub mod settings;
@@ -17,7 +19,9 @@ pub mod transactions;
 
 pub use catalog::{CatalogStore, LedgerCatalog, LedgerDescriptor};
 pub use clock::{SystemClock, Uuidv7Source};
+pub use device::{DeviceSettings, DeviceSettingsError};
 pub use error::{DashboardError, LedgerError, MasterDataError, SettingsError, TransactionError};
+pub use export::{ExportFile, export_active};
 pub use ledger::{
     ActiveLedgerProfile, CreateLedgerRequest, DefaultContent, LedgerList, LedgerService,
     LedgerStatus, LedgerSummary, LedgerUnavailable, RemovedLedger,
@@ -34,8 +38,8 @@ pub use settings::{
     SettingsEntry, SettingsStore, UpdateProfileInput, UpdateSettingsInput,
 };
 pub use sync::{
-    ChangeQueue, ConflictResolution, ConflictSummary, DeviceSummary, SyncError, SyncOutcomeSummary,
-    SyncStatus,
+    BackgroundSyncSummary, ChangeQueue, ConflictResolution, ConflictSummary, DeviceSummary,
+    SyncError, SyncOutcomeSummary, SyncStatus,
 };
 
 /// Build and platform information the application shell displays.

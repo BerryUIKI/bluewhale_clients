@@ -20,6 +20,7 @@ mod service_tests;
 pub use error::SyncError;
 pub use queue::ChangeQueue;
 pub use service::{
-    ConflictResolution, ConflictSummary, DeviceSummary, SyncOutcomeSummary, SyncStatus,
+    BackgroundSyncSummary, ConflictResolution, ConflictSummary, DeviceSummary, SyncOutcomeSummary,
+    SyncStatus,
 };
 pub use transport::{HttpRequest, HttpResponse, HttpTransport, UreqTransport};

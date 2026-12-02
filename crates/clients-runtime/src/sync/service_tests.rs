@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::ledger::{CreateLedgerRequest, DefaultContent, LedgerService};
+use crate::sync::config::{LedgerSyncState, SyncPaths};
 use crate::sync::error::SyncError;
-use crate::sync::service::{self, ConflictResolution};
+use crate::sync::service::{self, BackgroundSyncSummary, ConflictResolution};
 use crate::sync::transport::{HttpRequest, HttpResponse, HttpTransport};
 
 #[derive(Default)]
@@ -424,4 +425,81 @@ fn a_mutation_is_queued_once_sync_is_enabled() {
     .unwrap();
 
     assert_eq!(service::status(&service).pending, before + 1);
+}
+
+struct FailingTransport;
+
+impl HttpTransport for FailingTransport {
+    fn send(&self, _request: &HttpRequest) -> Result<HttpResponse, SyncError> {
+        Err(SyncError::Network)
+    }
+}
+
+fn second_ledger(service: &mut LedgerService) {
+    service
+        .create(CreateLedgerRequest {
+            name: "Business".to_string(),
+            emoji: "📊".to_string(),
+            currency_code: "CNY".to_string(),
+            time_zone_identifier: "Asia/Shanghai".to_string(),
+            default_content: DefaultContent {
+                cash_account_name: "Cash".to_string(),
+                expense_category_names: vec!["Food".to_string()],
+                income_category_names: vec!["Salary".to_string()],
+            },
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_background_pass_without_an_account_does_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let service = service(&directory);
+    let server = FakeServer::new();
+
+    let summary = service::sync_enabled_ledgers(&service, &server).unwrap();
+
+    assert_eq!(summary, BackgroundSyncSummary::default());
+    assert_eq!(server.state.lock().unwrap().ops, 0);
+}
+
+#[test]
+fn a_background_pass_syncs_every_enabled_ledger() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut service = service(&directory);
+    let server = FakeServer::new();
+    sign_in(&service, &server);
+    service::enable_ledger(&service, &server).unwrap();
+
+    second_ledger(&mut service);
+    service::enable_ledger(&service, &server).unwrap();
+    let active = service.active_profile().unwrap().id;
+
+    let summary = service::sync_enabled_ledgers(&service, &server).unwrap();
+
+    assert_eq!(summary.attempted, 2);
+    assert_eq!(summary.succeeded, 2);
+    assert_eq!(summary.failed, 0);
+    assert_eq!(summary.first_error, None);
+    assert_eq!(service.active_profile().unwrap().id, active);
+}
+
+#[test]
+fn a_background_failure_is_recorded_on_the_ledger_and_reported() {
+    let directory = tempfile::tempdir().unwrap();
+    let service = service(&directory);
+    let server = FakeServer::new();
+    sign_in(&service, &server);
+    service::enable_ledger(&service, &server).unwrap();
+    let ledger_id = service.active_profile().unwrap().id;
+
+    let summary = service::sync_enabled_ledgers(&service, &FailingTransport).unwrap();
+
+    assert_eq!(summary.attempted, 1);
+    assert_eq!(summary.succeeded, 0);
+    assert_eq!(summary.failed, 1);
+    assert_eq!(summary.first_error, Some("errors.sync_network"));
+    let paths = SyncPaths::new(service.data_dir());
+    let state = LedgerSyncState::load(&paths.ledger_state(&ledger_id)).unwrap();
+    assert_eq!(state.last_error.as_deref(), Some("errors.sync_network"));
 }

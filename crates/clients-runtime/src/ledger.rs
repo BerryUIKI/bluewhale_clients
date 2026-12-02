@@ -277,6 +277,68 @@ impl LedgerService {
         }
     }
 
+    /// Runs `operation` against one ledger database without changing the
+    /// active selection.
+    ///
+    /// The open ledger is reused when it is the requested one; any other
+    /// ledger is opened for the call and dropped afterwards. Background work
+    /// uses this to reach every ledger the user has enabled for sync.
+    ///
+    /// # Errors
+    ///
+    /// Returns `unavailable` when the ledger is unknown or cannot be opened,
+    /// or the operation's error.
+    pub fn with_ledger_database<T, E>(
+        &self,
+        id: &str,
+        unavailable: E,
+        operation: impl FnOnce(&SqliteLedger) -> Result<T, E>,
+    ) -> Result<T, E> {
+        if let Some(open) = self.active.as_ref().filter(|open| open.descriptor.id == id) {
+            return operation(&open.ledger);
+        }
+        let Some(descriptor) = self.catalog.descriptor(id).cloned() else {
+            return Err(unavailable);
+        };
+        let open = self.open_ledger(&descriptor).map_err(|_| unavailable)?;
+        operation(&open.ledger)
+    }
+
+    /// Closes the open ledger, dropping its database connection and key.
+    ///
+    /// The catalog keeps the active selection, so [`Self::reopen_active`] can
+    /// restore it after the application lock is released.
+    pub fn close_active(&mut self) {
+        self.active = None;
+    }
+
+    /// Reopens the ledger the catalog selects.
+    ///
+    /// # Errors
+    ///
+    /// Returns the store error when the ledger cannot be opened; the failure is
+    /// also recorded so the selector reports the ledger as unavailable.
+    pub fn reopen_active(&mut self) -> Result<(), LedgerError> {
+        self.ensure_catalog()?;
+        let Some(id) = self.catalog.active_ledger_id.clone() else {
+            return Ok(());
+        };
+        let Some(descriptor) = self.catalog.descriptor(&id).cloned() else {
+            return Ok(());
+        };
+        match self.open_ledger(&descriptor) {
+            Ok(open) => {
+                self.active = Some(open);
+                self.failures.remove(&descriptor.id);
+                Ok(())
+            }
+            Err(error) => {
+                self.failures.insert(descriptor.id, error.clone());
+                Err(error)
+            }
+        }
+    }
+
     /// Re-reads the profile and settings of the open ledger.
     ///
     /// The profile and settings are cached in memory when the ledger opens, and
@@ -782,6 +844,69 @@ mod tests {
             Some(id.as_str())
         );
         assert_eq!(service.active_profile().unwrap().name, "Household");
+    }
+
+    #[test]
+    fn exporting_the_open_ledger_produces_the_versioned_document() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut service = service(&directory);
+        service.create(request("Household")).unwrap();
+
+        let file = crate::export::export_active(&service, "0.1.0").unwrap();
+        assert!(file.file_name.starts_with("bluewhale-Household-"));
+        assert!(file.file_name.ends_with(".json"));
+        let document: serde_json::Value = serde_json::from_str(&file.json).unwrap();
+        assert_eq!(document["export_version"], 1);
+        assert_eq!(
+            document["ledger_id"].as_str(),
+            document["settings"]["id"].as_str(),
+            "the export identifies the ledger by its settings record"
+        );
+        assert_eq!(document["app_version"], "0.1.0");
+        assert_eq!(document["profile"]["name"], "Household");
+        assert!(
+            document["accounts"]
+                .as_array()
+                .is_some_and(|entries| !entries.is_empty())
+        );
+        assert_eq!(document["transactions"].as_array().map(Vec::len), Some(0));
+    }
+
+    #[test]
+    fn closing_and_reopening_the_ledger_drops_and_restores_the_store() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut service = service(&directory);
+        service.create(request("Household")).unwrap();
+        assert!(service.active_database().is_some());
+
+        service.close_active();
+        assert!(service.active_database().is_none());
+        assert_eq!(service.active_profile(), None);
+
+        service.reopen_active().unwrap();
+        assert_eq!(service.active_profile().unwrap().name, "Household");
+    }
+
+    #[test]
+    fn a_background_operation_reaches_a_ledger_that_is_not_open() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut service = service(&directory);
+        let household = service.create(request("Household")).unwrap();
+        service.create(request("Business")).unwrap();
+        assert_eq!(service.active_profile().unwrap().name, "Business");
+
+        let name = service
+            .with_ledger_database(&household.id, "unavailable", |database| {
+                database
+                    .profile()
+                    .ok()
+                    .flatten()
+                    .map(|profile| profile.name().to_string())
+                    .ok_or("missing profile")
+            })
+            .unwrap();
+        assert_eq!(name, "Household");
+        assert_eq!(service.active_profile().unwrap().name, "Business");
     }
 
     #[test]

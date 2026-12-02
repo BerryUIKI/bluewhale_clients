@@ -51,6 +51,8 @@ pub enum LedgerError {
     KeyProtectionFailed,
     /// The database opens but has no ledger settings.
     NotInitialized,
+    /// The ledger could not be exported.
+    ExportFailed,
     /// An unexpected local failure occurred.
     Internal,
 }
@@ -74,6 +76,7 @@ impl LedgerError {
             Self::KeyProtectionFailed => "errors.ledger_key_store",
             Self::DatabaseUnreadable { .. } => "errors.ledger_database_unreadable",
             Self::NotInitialized => "errors.ledger_not_initialized",
+            Self::ExportFailed => "errors.ledger_export",
             Self::Internal => "errors.ledger_internal",
         }
     }
