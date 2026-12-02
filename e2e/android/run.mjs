@@ -145,6 +145,12 @@ async function connect(timeout = 120_000) {
         return page;
       }
       lastError = new Error("the WebView exposed no page yet");
+      // The driver keeps the web view it saw; when it connected before the
+      // page target existed, reopen the device so the next attempt attaches to
+      // a web view that has a page.
+      await androidDevice?.close().catch(() => {});
+      androidDevice = null;
+      await startDevice();
     } catch (error) {
       lastError = error;
     }
