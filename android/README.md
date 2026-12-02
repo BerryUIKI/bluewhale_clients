@@ -97,6 +97,37 @@ over adb, so no manual port forwarding is needed; the forward that
 `run-emulator.ps1` prints is for manual inspection. Keyboard shortcuts and the
 Chinese composition check are desktop-only and skipped here.
 
+## Platform plugin checks
+
+With the emulator running and the debug APK installed:
+
+```powershell
+node e2e/android/platform.mjs --adb "D:\dev\android\sdk\platform-tools\adb.exe" --serial emulator-5554
+```
+
+The runner clears the application data, sets a temporary device PIN, enables
+notification permission through the system dialog, enables the app lock, leaves
+and reopens the app to confirm the lock, unlocks with the device credential,
+exports through the system document picker and validates the JSON, then
+disables the plugins and clears the PIN. The system dialogs are driven with
+`uiautomator`; Playwright cannot reach them.
+
+## Background sync check
+
+Start PostgreSQL and the server harness from `bluewhale_server` (the harness is
+test-only and listens on `127.0.0.1:18080`), then run:
+
+```powershell
+node e2e/android/sync.mjs --adb "D:\dev\android\sdk\platform-tools\adb.exe" --serial emulator-5554 --harness http://127.0.0.1:18080
+```
+
+The runner forwards the harness port over `adb reverse`, signs in with a fresh
+account, enables sync, records an entry, and leaves the app so the one-time
+worker pushes it. The emulator's network is not validated, so WorkManager holds
+the work; the runner forces the scheduled job instead. It checks the harness
+summary for the pushed operation, reads the last-sync time, and then removes
+the port forward to make the next worker fail and confirm the notification.
+
 ## Data
 
 `app_data_dir` resolves to `/data/user/0/com.berryui.bluewhale` on Android.
@@ -128,6 +159,7 @@ adb shell run-as com.berryui.bluewhale ls -lR ledgers
 
 ## Not in this increment
 
-WorkManager background sync, BiometricPrompt app lock, SAF export,
-notifications, device sync validation, TalkBack review, signed AABs, and other
-Android versions and devices are deferred; the Phase 4 plan records them.
+The app lock has no grace period and does not run native key clearing beyond
+closing the ledger; multi-device sync edge cases, TalkBack review, 10k
+performance, signed AABs, and other Android versions and devices are deferred.
+The Phase 4 plan records them.

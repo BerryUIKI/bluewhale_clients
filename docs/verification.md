@@ -843,3 +843,125 @@ possible`. The MSI installs per machine and needs an elevated shell, so it
   no Play upload was attempted.
 - **Android CI:** the Gradle build runs locally on Windows only; no Android job
   is part of CI yet.
+
+## Phase 4.2 Android platform plugins (2026-12-02)
+
+### Changes
+
+- Background sync: WorkManager enqueues a one-hour periodic job with a network
+  constraint when the application starts and a one-time job when the activity
+  stops. The worker runs in a process without an activity: it loads the native
+  library, installs the JavaVM into the keystore protector, opens the ledger
+  service, and synchronizes every ledger with sync enabled. Failures are
+  recorded per ledger and can post an opt-in notification.
+- The application lock: an opt-in device setting that prompts for biometrics or
+  the device credential through a custom Tauri Android plugin, closes the open
+  ledger and its database connection when the user leaves the task or when the
+  app starts with the lock enabled, refuses ledger switching, creation, and
+  removal while locked, and reopens the ledger after the prompt. Android
+  engages the lock natively from `onUserLeaveHint`; WebView visibility events
+  are not used because they also fire around system dialogs, and the native
+  hook checks the setting before it closes anything.
+- Ledger export: the core export document written through the Android document
+  picker (`ACTION_CREATE_DOCUMENT`) or the Windows save dialog
+  (`tauri-plugin-dialog`), with a Settings action that reports saved or
+  canceled.
+- `clients-runtime`: the export service over the core use case, device
+  settings in `device.json`, ledger close/reopen and per-ledger database
+  access for background work, and `sync_enabled_ledgers` with its summary.
+- `clients-ipc`: `platform_capabilities`, `device_settings`,
+  `device_settings_update`, `app_lock_status`, `app_lock_lock`,
+  `app_lock_unlock`, `notification_status`, `notification_set_enabled`, and
+  `ledger_export`, plus the platform bridge the Android application installs.
+- The Android project gains the Kotlin platform plugin, the WorkManager worker
+  and scheduling, the notification channel, the native lock hook, and the
+  WorkManager and biometric AndroidX dependencies; the manifest declares
+  `POST_NOTIFICATIONS` and the notification texts have English and Simplified
+  Chinese resources.
+- Tests: runtime tests for export, device settings, close/reopen, per-ledger
+  access, and background sync against the scripted server; IPC tests for the
+  capabilities and device settings; interface tests for the export,
+  notification, and app-lock sections and the lock screen; and two emulator
+  runners.
+
+### Commands and results
+
+| Command                                                                                           | Result                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cargo fmt --all --check`                                                                         | Clean.                                                                                                                                                                                                                                          |
+| `cargo clippy --workspace --all-targets -- -D warnings`                                           | Clean.                                                                                                                                                                                                                                          |
+| `cargo test --workspace`                                                                          | 108 tests passed (19 IPC, 86 runtime, 3 other); the OpenSSL PDB linker warnings are benign.                                                                                                                                                     |
+| `cargo deny check`                                                                                | The advisory database could not be fetched (the local proxy and a direct GitHub connection were unavailable); `cargo deny --offline check` passed with the database refreshed earlier the same day: advisories, bans, licenses, and sources ok. |
+| `cargo check --target x86_64-linux-android -p clients-platform -p clients-runtime -p clients-ipc` | Passed in 1m43s. The application crate's Android code compiles in the Gradle build, which produced the APK.                                                                                                                                     |
+| `pnpm format`, `pnpm lint`, `pnpm typecheck`, `pnpm test`                                         | Clean; 18 files and 96 tests passed.                                                                                                                                                                                                            |
+| `node e2e/android/platform.mjs`                                                                   | 6 steps passed: capabilities, first-run setup, notification permission and toggle, app lock with the device credential, document-picker export, and state restoration.                                                                          |
+| `node e2e/android/sync.mjs`                                                                       | 5 steps passed against the local harness: sign-in and enable, queued entry, background push, and the failure notification.                                                                                                                      |
+| `node e2e/android/run.mjs`                                                                        | 12 offline steps passed on the new build.                                                                                                                                                                                                       |
+| `pnpm e2e`                                                                                        | 11 desktop steps passed on the rebuilt application.                                                                                                                                                                                             |
+| Windows export (manual)                                                                           | The native Save As dialog appeared; the file was written at the chosen path (2,851 bytes, `export_version` 1, profile Household, one account) and the interface reported the saved file.                                                        |
+
+### Emulator checks
+
+Platform runner (API 36 x86_64, `sdk_gphone64_x86_64`):
+
+1. `platform_capabilities` reports export, SAF export, notifications,
+   biometric, and background sync; the settings screen shows the export,
+   notification, and app-lock sections.
+2. Enabling notifications requests `POST_NOTIFICATIONS`; the system dialog was
+   allowed through `uiautomator`, and the status reports the permission granted
+   and the preference enabled.
+3. With a temporary device PIN set, enabling the app lock and leaving the task
+   (HOME) locks the application; returning shows the lock screen. Unlock opens
+   the biometric prompt (the emulator has no enrolled fingerprint, so the
+   device-credential fallback appeared) and the PIN reopened the ledger.
+4. Export opens the documents picker in Downloads; saving produced
+   `bluewhale-Household-2026-12-02.json` (2,851 bytes), pulled and validated
+   (version 1, the Household profile, one account).
+5. The runner disabled notifications, disabled the app lock, and cleared the
+   PIN afterwards.
+
+Background sync runner (PostgreSQL 17.7 on port 55432 and the server harness on
+`127.0.0.1:18080`, forwarded with `adb reverse`):
+
+1. A fresh account signed in, registered the device, enabled sync for the
+   ledger, and performed the bootstrap sync (the harness recorded the account,
+   device, ledger, and operations).
+2. A new transaction was queued locally (`pending` 1), the app was sent to the
+   background, and the scheduled one-time worker ran; the harness operation
+   count rose from 26 to 27 and the interface reported a new last-sync time
+   with no pending entries.
+3. With the port forward removed, the worker failed and the notification
+   appeared with the title "Sync failed" and the text "Open Bluewhale to
+   review the problem; your data stays on this device."; the forward was
+   restored and notifications disabled.
+
+### Observations
+
+- The emulator's network reports `PARTIAL_CONNECTIVITY` and cannot reach the
+  internet, so WorkManager holds network-constrained work. The runner forces
+  the scheduled job; a device with validated connectivity runs the work on its
+  own, and the runner also accepts an automatic run.
+- `pm clear` resets the notification permission on this build; the sync runner
+  grants it after clearing.
+- The system dialogs (permission, credential prompt, document picker, Windows
+  Save As) are outside the WebView; they were driven with `uiautomator`, `adb
+input`, and `SendKeys`.
+- The export JSON is built in memory by the core use case (the core API
+  returns a string) and was 2.8 KB for a fresh ledger; a streaming writer is a
+  future improvement.
+- The app lock has no grace period and relies on the activity lifecycle; a
+  user who leaves through a system dialog keeps the app unlocked.
+
+### Not verified in this environment
+
+- **Fingerprint and face prompts:** the emulator has no enrolled biometric, so
+  only the device-credential fallback was exercised.
+- **Physical devices and other Android versions:** only the API 36 x86_64
+  emulator; the minimum SDK is 24.
+- **Lock edge cases:** grace periods, process death while locked and the
+  keystore-level key clearing remain for P4.4.
+- **Multi-device sync:** conflicts and revocation on a second Android device
+  are not exercised; the harness covered one device.
+- **TalkBack, 10k performance, signed AAB, device matrix:** deferred to P4.5.
+- **Advisory database refresh:** the network fetch failed; the offline check
+  used the cache from the earlier refresh.
