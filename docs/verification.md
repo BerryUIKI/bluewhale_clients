@@ -777,18 +777,18 @@ possible`. The MSI installs per machine and needs an elevated shell, so it
 
 ### Commands and results
 
-| Command                                                                                           | Result                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cargo check --target x86_64-linux-android -p clients-platform -p clients-runtime -p clients-ipc` | Passed in 9m07s, including vendored OpenSSL and SQLCipher for the target.                                                                   |
-| `pwsh -File android/build-debug.ps1`                                                              | First build 12m00s, APK 257,065,290 bytes; after deleting the app build directory, 257,065,286 bytes. Incremental builds finish in seconds. |
-| `adb install` and `am start -W`                                                                   | The APK installed; the first cold start took 4,554 ms. The end-to-end run measured 1,429 ms after clearing the data.                        |
-| `node e2e/android/run.mjs`                                                                        | 12 steps passed: nine shared flows, hardware back, reopen after `am force-stop` (warm start 1,241 ms), and the on-device files.             |
-| `pnpm e2e`                                                                                        | 11 desktop steps passed against the rebuilt application.                                                                                    |
-| `pnpm format`, `pnpm lint`, `pnpm typecheck`, `pnpm test`                                         | Clean; 17 files and 87 tests passed.                                                                                                        |
-| `cargo fmt --all --check`                                                                         | Clean.                                                                                                                                      |
-| `cargo clippy --workspace --all-targets -- -D warnings`                                           | Clean.                                                                                                                                      |
-| `cargo test --workspace`                                                                          | 92 tests passed.                                                                                                                            |
-| `cargo deny --offline check`                                                                      | Advisories, bans, licenses, and sources ok, using the cached advisory database; the local proxy was down, so it was not refreshed.          |
+| Command                                                                                           | Result                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cargo check --target x86_64-linux-android -p clients-platform -p clients-runtime -p clients-ipc` | Passed in 9m07s, including vendored OpenSSL and SQLCipher for the target.                                                                                   |
+| `pwsh -File android/build-debug.ps1`                                                              | First build 12m00s, APK 257,065,290 bytes; after deleting the app build directory, 257,065,286 bytes. Incremental builds finish in seconds.                 |
+| `adb install` and `am start -W`                                                                   | The APK installed; the first cold start took 4,554 ms. The end-to-end run measured 1,429 ms after clearing the data.                                        |
+| `node e2e/android/run.mjs`                                                                        | 12 steps passed: nine shared flows, hardware back, reopen after `am force-stop` (warm start 1,241 ms), and the on-device files.                             |
+| `pnpm e2e`                                                                                        | 11 desktop steps passed against the rebuilt application.                                                                                                    |
+| `pnpm format`, `pnpm lint`, `pnpm typecheck`, `pnpm test`                                         | Clean; 17 files and 87 tests passed.                                                                                                                        |
+| `cargo fmt --all --check`                                                                         | Clean.                                                                                                                                                      |
+| `cargo clippy --workspace --all-targets -- -D warnings`                                           | Clean.                                                                                                                                                      |
+| `cargo test --workspace`                                                                          | 92 tests passed.                                                                                                                                            |
+| `cargo deny check`                                                                                | Advisories, bans, licenses, and sources ok; the advisory database was refreshed with the local proxy disabled after the configured proxy was found stopped. |
 
 ### Emulator check
 
@@ -841,7 +841,5 @@ possible`. The MSI installs per machine and needs an elevated shell, so it
   measurement on the device.
 - **Signed AAB and device matrix:** no upload key was used in this increment and
   no Play upload was attempted.
-- **Advisory database refresh:** `cargo deny` used the cached database because
-  the configured local proxy was not running.
 - **Android CI:** the Gradle build runs locally on Windows only; no Android job
   is part of CI yet.
