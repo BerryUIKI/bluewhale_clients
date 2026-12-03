@@ -1045,10 +1045,9 @@ dialog, enabled the lock, left and reopened the task immediately (locked),
 unlocked with the device credential, set the grace to 30 seconds, and checked a
 5-second return (no prompt) and a 35-second return (locked). It then
 force-stopped the process and confirmed the relaunched application showed the
-lock screen before any ledger was opened. The sync runner forced the scheduled
-worker because the emulator does not always run it on its own; the launch run
-pushed the queued entry in this run, which the runner records instead of treating
-as a queue loss. The restore runner used the host helper as the first device:
+lock screen before any ledger was opened. The sync runner forces the scheduled
+worker when nothing runs on its own; the launch run pushed the queued entry in
+this run, which the runner records instead of treating as a queue loss. The restore runner used the host helper as the first device:
 the cleared Android install signed in as a second device, saw the ledger but was
 told to wait, and restored it after the helper synced. Each side then edited the
 entry once; the older revision surfaced as a conflict on Android because the
@@ -1061,19 +1060,21 @@ local value converged both devices.
   emulator. The process-death step therefore asserts the entry is not lost
   (still queued or pushed by the launch run) and records a fresh entry for the
   forced worker path.
-- The Playwright Android driver occasionally reported no WebView page for the
+- The Playwright Android driver repeatedly reported no WebView page for the
   full 120 seconds right after a data clear while the DevTools socket was
-  present; two runs failed that way. The helper now matches the listed WebView
-  to the running application process instead of trusting any socket for the
-  package, and the final platform, sync, and restore reruns attached on the
-  first or second attempt.
+  present; the platform, sync, and restore runners each hit this at least once.
+  The helper now matches the listed WebView to the running application process
+  instead of trusting any socket for the package; after that change the sync and
+  restore runs attached on the first attempt, and the platform run passed on its
+  rerun.
 - Replay cost is linear in the retained operation log; the harness ledgers hold
   fewer than 50 operations, so large-ledger restore time is not measured.
 - The retry after a pending authorization needed an explicit navigation callback
   on the retry path; the emulator run exposed this and the shipped build fixes
   it.
-- The emulator reported validated network connectivity during these runs, but
-  WorkManager still needed forcing for the one-time worker in the sync check.
+- The emulator reported validated network connectivity during these runs, and
+  scheduled work ran on launch and when the app went to the background; the
+  runner still forces the job when nothing runs on its own.
 
 ### Not verified in this environment
 
