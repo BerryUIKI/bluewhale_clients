@@ -38,7 +38,8 @@ export function RootGate() {
   }
 
   if (ledgers.data.ledgers.length === 0) {
-    return location.pathname === "/setup" ? <Outlet /> : <Navigate to="/setup" replace />;
+    const isSetup = location.pathname === "/setup" || location.pathname === "/setup/restore";
+    return isSetup ? <Outlet /> : <Navigate to="/setup" replace />;
   }
 
   if (location.pathname === "/setup") {

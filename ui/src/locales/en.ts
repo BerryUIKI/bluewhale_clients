@@ -160,6 +160,7 @@ export const en = {
     open: "Open",
     remove: "Remove from this device",
     newLedger: "New ledger",
+    restoreLedger: "Restore from account",
     emptyTitle: "No ledgers on this device",
     emptyBody: "Create a ledger to get started.",
     create: "Create ledger",
@@ -190,6 +191,7 @@ export const en = {
   setup: {
     title: "Set up your ledger",
     subtitle: "Choose a name and how this ledger reports money.",
+    restore: "Restore a ledger from your account",
     name: "Ledger name",
     namePlaceholder: "Household",
     emoji: "Emoji",
@@ -519,6 +521,23 @@ export const en = {
     resolutionLocal: "Kept the local version",
     resolutionRemote: "Kept the remote version",
     localResolutionHint: "Kept local changes are queued; sync again to push them.",
+    restoreTitle: "Restore a ledger",
+    restoreSubtitle: "Sign in to your account and choose a ledger another device already syncs.",
+    restoreRemoteTitle: "Ledgers on your account",
+    restoreRemoteDescription:
+      "The server stores no names or amounts; ledgers are listed by identity.",
+    restoreRefresh: "Refresh",
+    restoreRefreshing: "Refreshing…",
+    restoreLoading: "Loading your ledgers…",
+    restoreEmpty: "No ledgers on this account yet. Create one on another device and sync it first.",
+    restoreLedgerLabel: "Ledger {{id}}",
+    restoreOperations: "{{count}} operations",
+    restoreAlreadyLocal: "Already on this device",
+    restoreAction: "Restore",
+    restoring: "Restoring…",
+    restorePendingHint:
+      "This device is not authorized yet. Open Bluewhale on a device that has this ledger, sync it, then refresh this list.",
+    restoreRetry: "Try again",
     entities: {
       account: "Account",
       account_group: "Account group",
@@ -657,6 +676,9 @@ export const en = {
     sync_conflict_not_found: "The conflict no longer exists.",
     sync_conflict_resolved: "The conflict was already resolved.",
     sync_internal: "The sync operation failed.",
+    sync_enrollment_pending:
+      "Another device has to authorize this one before the ledger can be restored.",
+    sync_restore_failed: "The ledger could not be restored on this device.",
     path: "Location",
   },
   notFound: {

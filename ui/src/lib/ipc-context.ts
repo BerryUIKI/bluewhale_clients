@@ -37,6 +37,7 @@ import type {
   MasterDataDto,
   NotificationStatusDto,
   PlatformCapabilitiesDto,
+  RemoteLedgerDto,
   RemovedLedgerDto,
   TagCreateRequestDto,
   TagDto,
@@ -144,6 +145,10 @@ export interface IpcClient {
   syncDevices(): Promise<SyncDeviceDto[]>;
   /** Revokes a device. */
   syncRevokeDevice(request: SyncRevokeRequestDto): Promise<SyncStatusDto>;
+  /** Lists the account's ledgers on the sync server. */
+  syncRemoteLedgers(): Promise<RemoteLedgerDto[]>;
+  /** Restores a ledger from the sync server on this device. */
+  syncRestoreLedger(ledgerId: string): Promise<LedgerSummaryDto>;
   /** Queues entities that were saved locally but never recorded. */
   syncRepairQueue(): Promise<SyncStatusDto>;
   /** Returns the platform features this build offers. */

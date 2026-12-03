@@ -184,6 +184,13 @@ export function LedgerSetupPage({ variant }: { variant: "first-run" | "add" }) {
             </button>
           </div>
         </form>
+        {variant === "first-run" ? (
+          <p className="mt-6 text-center text-sm">
+            <Link to="/setup/restore" className="text-accent underline-offset-4 hover:underline">
+              {t("setup.restore")}
+            </Link>
+          </p>
+        ) : null}
       </div>
     </div>
   );

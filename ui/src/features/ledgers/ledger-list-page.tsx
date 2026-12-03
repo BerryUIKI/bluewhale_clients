@@ -25,9 +25,14 @@ export function LedgerListPage() {
           <h1 className="text-2xl font-semibold tracking-tight">{t("ledgers.title")}</h1>
           <p className="text-muted">{t("ledgers.subtitle")}</p>
         </div>
-        <Link to="/ledgers/new" className="button">
-          {t("ledgers.newLedger")}
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/ledgers/restore" className="button button-secondary">
+            {t("ledgers.restoreLedger")}
+          </Link>
+          <Link to="/ledgers/new" className="button">
+            {t("ledgers.newLedger")}
+          </Link>
+        </div>
       </header>
 
       {removedName ? (

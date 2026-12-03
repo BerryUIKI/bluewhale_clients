@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  LedgerSummaryDto,
+  RemoteLedgerDto,
   SyncConflictDto,
   SyncConfigureRequestDto,
   SyncDeviceDto,
@@ -19,6 +21,7 @@ export const syncKeys = {
   status: (ledgerId: string) => ["sync", "status", ledgerId] as const,
   conflicts: (ledgerId: string) => ["sync", "conflicts", ledgerId] as const,
   devices: ["sync", "devices"] as const,
+  remoteLedgers: ["sync", "remote-ledgers"] as const,
 };
 
 /** Loads the sync state for the active ledger. */
@@ -130,6 +133,26 @@ export function useSyncResolveConflict() {
   const invalidate = useInvalidateAfterSync();
   return useMutation<SyncConflictDto[], Error, SyncResolveRequestDto>({
     mutationFn: (request) => ipc.syncResolveConflict(request),
+    onSuccess: invalidate,
+  });
+}
+
+/** Lists the account's ledgers on the sync server. */
+export function useSyncRemoteLedgers(enabled: boolean) {
+  const ipc = useIpc();
+  return useQuery<RemoteLedgerDto[]>({
+    queryKey: syncKeys.remoteLedgers,
+    queryFn: () => ipc.syncRemoteLedgers(),
+    enabled,
+  });
+}
+
+/** Restores a ledger from the sync server and selects it. */
+export function useSyncRestoreLedger() {
+  const ipc = useIpc();
+  const invalidate = useInvalidateAfterSync();
+  return useMutation<LedgerSummaryDto, Error, string>({
+    mutationFn: (ledgerId) => ipc.syncRestoreLedger(ledgerId),
     onSuccess: invalidate,
   });
 }

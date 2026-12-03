@@ -92,6 +92,8 @@ const KNOWN_MESSAGE_KEYS: ReadonlySet<string> = new Set([
   "errors.sync_conflict_not_found",
   "errors.sync_conflict_resolved",
   "errors.sync_internal",
+  "errors.sync_enrollment_pending",
+  "errors.sync_restore_failed",
 ]);
 
 /**

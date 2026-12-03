@@ -37,6 +37,7 @@ import type {
   LedgerUnavailableDto,
   MasterDataDto,
   MoneyDto,
+  RemoteLedgerDto,
   RemovedLedgerDto,
   SyncConflictDto,
   SyncConfigureRequestDto,
@@ -86,6 +87,7 @@ export interface FakeState {
   syncActionError: Error | null;
   syncConflicts: SyncConflictDto[];
   syncDevices: SyncDeviceDto[];
+  remoteLedgers: RemoteLedgerDto[];
   syncOutcome: SyncOutcomeDto | null;
   lastMagicEmail: string | null;
   lastVerifiedLink: string | null;
@@ -302,6 +304,7 @@ export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
     syncActionError: null,
     syncConflicts: [],
     syncDevices: [],
+    remoteLedgers: [],
     syncOutcome: null,
     lastMagicEmail: null,
     lastVerifiedLink: null,
@@ -1008,6 +1011,23 @@ export function createFakeIpc(initial?: Partial<FakeState>): FakeIpc {
         device.id === request.deviceId ? { ...device, revoked: true } : device,
       );
       return { ...(state.syncStatus ?? syncStatusData()) };
+    },
+    syncRemoteLedgers: async () => state.remoteLedgers.map((ledger) => ({ ...ledger })),
+    syncRestoreLedger: async (ledgerId: string) => {
+      if (state.syncActionError) {
+        throw state.syncActionError;
+      }
+      state.remoteLedgers = state.remoteLedgers.map((ledger) =>
+        ledger.ledgerId === ledgerId ? { ...ledger, local: true } : ledger,
+      );
+      const restored = ledgerSummary({ id: ledgerId, name: "Restored ledger", isActive: true });
+      state.ledgers = [
+        ...state.ledgers.map((ledger) => ({ ...ledger, isActive: false })),
+        restored,
+      ];
+      state.activeLedgerId = ledgerId;
+      state.profile = activeProfile({ id: ledgerId, name: "Restored ledger" });
+      return { ...restored };
     },
     syncRepairQueue: async () => {
       if (state.syncActionError) {

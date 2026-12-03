@@ -8,6 +8,7 @@ import { CounterpartiesPage } from "../features/master-data/counterparties-page"
 import { TagsPage } from "../features/master-data/tags-page";
 import { ReportsPage } from "../features/reports/reports-page";
 import { SettingsPage } from "../features/settings/settings-page";
+import { RestorePage } from "../features/sync/restore-page";
 import { SyncPage } from "../features/sync/sync-page";
 import { TransactionEditorPage } from "../features/transactions/transaction-editor-page";
 import { TransactionRecoveryPage } from "../features/transactions/transaction-recovery-page";
@@ -22,6 +23,7 @@ export const routes: RouteObject[] = [
     element: <RootGate />,
     children: [
       { path: "setup", element: <LedgerSetupPage variant="first-run" /> },
+      { path: "setup/restore", element: <RestorePage /> },
       {
         element: <AppShell />,
         children: [
@@ -40,6 +42,7 @@ export const routes: RouteObject[] = [
           { path: "counterparties", element: <CounterpartiesPage /> },
           { path: "ledgers", element: <LedgerListPage /> },
           { path: "ledgers/new", element: <LedgerSetupPage variant="add" /> },
+          { path: "ledgers/restore", element: <RestorePage /> },
           { path: "settings", element: <SettingsPage /> },
           { path: "sync", element: <SyncPage /> },
           { path: "*", element: <NotFoundPage /> },
