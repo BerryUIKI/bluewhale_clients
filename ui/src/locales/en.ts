@@ -536,7 +536,7 @@ export const en = {
     restoreAction: "Restore",
     restoring: "Restoring…",
     restorePendingHint:
-      "This device is not authorized yet. Open Bluewhale on a device that has this ledger, sync it, then refresh this list.",
+      "This device is not authorized yet. Open Bluewhale on a device that has this ledger, sync it, then try again.",
     restoreRetry: "Try again",
     entities: {
       account: "Account",

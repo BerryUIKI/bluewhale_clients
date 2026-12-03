@@ -123,7 +123,14 @@ export function RestorePage() {
                   <button
                     type="button"
                     className="button button-secondary mt-3"
-                    onClick={() => void remote.refetch()}
+                    disabled={restore.isPending}
+                    onClick={() => {
+                      if (restore.variables) {
+                        restore.mutate(restore.variables);
+                      } else {
+                        void remote.refetch();
+                      }
+                    }}
                   >
                     {t("sync.restoreRetry")}
                   </button>

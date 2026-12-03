@@ -97,8 +97,6 @@ describe("restore page", () => {
 
     fake.state.syncActionError = null;
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    const refreshed = await screen.findByRole("region", { name: "Ledgers on your account" });
-    await user.click(within(refreshed).getByRole("button", { name: "Restore" }));
     await waitFor(() => expect(fake.state.activeLedgerId).toBe("ledger-e5f6a7b8"));
   });
 

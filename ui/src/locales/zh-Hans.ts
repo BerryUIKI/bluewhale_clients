@@ -524,7 +524,7 @@ export const zhHans: Messages = {
     restoreAction: "恢复",
     restoring: "正在恢复…",
     restorePendingHint:
-      "本机尚未获得授权。请在已有该账本的设备上打开 Bluewhale 并同步一次，然后刷新列表。",
+      "本机尚未获得授权。请在已有该账本的设备上打开 Bluewhale 并同步一次，然后重试。",
     restoreRetry: "重试",
     entities: {
       account: "账户",
