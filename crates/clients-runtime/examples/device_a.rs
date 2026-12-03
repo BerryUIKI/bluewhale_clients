@@ -15,6 +15,10 @@
 //!     show --transaction <id>
 //!     sync
 //!     status
+//!     remote
+//!     restore --ledger <id>
+//!     conflicts
+//!     resolve --conflict <id> --side local|remote
 //!     devices
 //!     revoke --device <id>
 //!
@@ -43,11 +47,14 @@ mod windows {
 
     use clients_platform::WindowsKeyProtector;
     use clients_runtime::ledger::{CreateLedgerRequest, DefaultContent, LedgerService};
-    use clients_runtime::sync::{service as sync_service, transport::UreqTransport};
+    use clients_runtime::sync::{
+        remote_ledgers, restore as restore_ledger, service as sync_service,
+        transport::UreqTransport,
+    };
     use clients_runtime::transactions::{
         self, CreateTransactionInput, TransactionDraftInput, UpdateTransactionInput,
     };
-    use clients_runtime::{SyncStatus, master_data};
+    use clients_runtime::{ConflictResolution, SyncStatus, master_data};
     use core_domain::{Money, TransactionKind};
 
     struct Options {
@@ -294,6 +301,44 @@ mod windows {
                         device.id, device.name, device.platform, device.revoked, device.is_current
                     );
                 }
+            }
+            "remote" => {
+                for ledger in remote_ledgers(&ledgers, &transport)? {
+                    println!(
+                        "ledger id={} seq={} key_version={} local={}",
+                        ledger.ledger_id,
+                        ledger.latest_seq,
+                        ledger.latest_key_version,
+                        ledger.local
+                    );
+                }
+            }
+            "conflicts" => {
+                for conflict in sync_service::conflicts(&ledgers)? {
+                    println!(
+                        "conflict id={} entity={:?} label={} resolved={}",
+                        conflict.id,
+                        conflict.entity_type,
+                        conflict.entity_label.as_deref().unwrap_or(""),
+                        conflict.resolution.is_some()
+                    );
+                }
+            }
+            "resolve" => {
+                let conflict = value(&options.flags, "conflict")?;
+                let side = match value(&options.flags, "side")?.as_str() {
+                    "local" => ConflictResolution::Local,
+                    "remote" => ConflictResolution::Remote,
+                    other => return Err(format!("unknown side: {other}").into()),
+                };
+                sync_service::resolve_conflict(&ledgers, &conflict, side)?;
+                println!("resolved={conflict}");
+            }
+            "restore" => {
+                let id = value(&options.flags, "ledger")?;
+                let summary = restore_ledger(&mut ledgers, &transport, &id)?;
+                println!("ledger_id={}", summary.id);
+                println!("ledger_name={}", summary.name);
             }
             "revoke" => {
                 let device = value(&options.flags, "device")?;
