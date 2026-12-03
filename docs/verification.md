@@ -1037,6 +1037,7 @@ input`, and `SendKeys`.
 | `node e2e/android/sync.mjs`                                                                       | 7 steps passed: sign-in and enable, queue survives process death (pending 1 → 0 because the launch run pushed it, harness 45 → 46), forced worker push (46 → 47), idempotent second run, failure notification.                                                                                                          |
 | `node e2e/android/restore.mjs`                                                                    | 9 steps passed: two devices enrolled, the first restore waits for authorization, the retry restores and selects the ledger (`ledgerEnabled` true), both sides edit, the conflict resolves with Keep local, and device A converges on `Device B update` / `25.50` while Android reports no pending changes or conflicts. |
 | `device_a` host check                                                                             | A second device restored the ledger (pending authorization first, then `Host A lunch` / `25.50`), and a concurrent edit surfaced as a conflict on the later puller, which kept its local value; the other device then pulled the same value.                                                                            |
+| `pnpm e2e` (desktop)                                                                              | 11 steps passed against the rebuilt desktop application with a fresh data directory (setup, currencies, entry, search, edit/delete/recover, reports, settings and rates, shortcuts and dialogs, Chinese composition, sync screen states).                                                                               |
 
 ### Emulator checks
 
@@ -1087,7 +1088,4 @@ local value converged both devices.
   upload/download and large-ledger replay time are not implemented or measured.
 - **Restore edge cases:** process death during a restore, several simultaneous
   conflicts, and revoking the restored device are not exercised.
-- **Windows desktop run for this increment:** the shared interface and the
-  desktop lock path were compiled and unit tested, but the desktop end-to-end
-  suite was not rerun for P4.4.
 - **TalkBack, 10k performance, signed AAB, device matrix:** deferred to P4.5.
