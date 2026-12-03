@@ -1,6 +1,8 @@
 //! Sync operations for the open ledger: status, sign-in, enabling, runs,
 //! conflicts, and devices.
 
+use std::path::Path;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use core_application::decode_entity;
@@ -15,7 +17,7 @@ use super::error::SyncError;
 use crate::ledger::LedgerService;
 use crate::sync::auth;
 use crate::sync::config::{self, AccountConfig, LedgerSyncState, ServerConfig, SyncPaths};
-use crate::sync::identity::{load_material, save_ledger_key};
+use crate::sync::identity::{LedgerKeyMaterial, load_material, save_ledger_key};
 use crate::sync::queue::ChangeQueue;
 use crate::sync::runner;
 use crate::sync::transport::{EngineTransport, HttpTransport, SyncApi, TokenSession};
@@ -128,11 +130,11 @@ fn active_ledger(ledgers: &LedgerService) -> Result<(Uuid, String), SyncError> {
     Ok((ledger_id, profile.id))
 }
 
-fn require_server(paths: &SyncPaths) -> Result<ServerConfig, SyncError> {
+pub(super) fn require_server(paths: &SyncPaths) -> Result<ServerConfig, SyncError> {
     ServerConfig::load(&paths.config())?.ok_or(SyncError::NotConfigured)
 }
 
-fn require_account(paths: &SyncPaths) -> Result<AccountConfig, SyncError> {
+pub(super) fn require_account(paths: &SyncPaths) -> Result<AccountConfig, SyncError> {
     AccountConfig::load(&paths.account())?.ok_or(SyncError::NotSignedIn)
 }
 
@@ -274,6 +276,57 @@ fn envelopes_for(
     Ok(envelopes)
 }
 
+/// The account devices that may hold a ledger key.
+fn active_device_ids(devices: &[Device]) -> Vec<Uuid> {
+    devices
+        .iter()
+        .filter(|device| device.status == DeviceStatus::Active)
+        .map(|device| device.device_id)
+        .collect()
+}
+
+/// Wraps the ledger key for every active account device when a device has
+/// joined the account since the last upload.
+///
+/// A device that registered after the ledger has no envelope until this runs;
+/// it reads its envelope and restores the ledger from the operation log.
+fn ensure_enrollment(
+    api: &SyncApi<'_>,
+    access: &str,
+    material: &LedgerKeyMaterial,
+    devices: &[Device],
+    state: &mut LedgerSyncState,
+    state_path: &Path,
+) -> Result<(), SyncError> {
+    let active = active_device_ids(devices);
+    if active
+        .iter()
+        .all(|device_id| state.enrolled_devices.contains(device_id))
+    {
+        return Ok(());
+    }
+    let key = material
+        .current_key()
+        .ok_or(SyncError::KeyMaterialMissing)?;
+    let envelopes = envelopes_for(
+        &key,
+        material.current_key_version,
+        material.ledger_id,
+        devices,
+    )?;
+    api.update_ledger_keys(
+        access,
+        material.ledger_id,
+        &LedgerKeyUpdateRequest {
+            key_version: material.current_key_version,
+            envelopes,
+        },
+    )?;
+    state.enrolled_devices = active;
+    state.save(state_path)?;
+    Ok(())
+}
+
 /// Enables sync for the open ledger: registers it (or adds this device's
 /// envelope), queues the existing data, and runs one sync.
 ///
@@ -356,6 +409,7 @@ fn enable_inner(
         )?;
         state.current_key_version = 1;
     }
+    state.enrolled_devices = active_device_ids(&devices);
     state.registered = true;
     state.save(&paths.ledger_state(ledger_key))?;
 
@@ -365,6 +419,7 @@ fn enable_inner(
         runner::bootstrap(database, &material).map(|_| ())
     })?;
     let mut state = LedgerSyncState::load(&paths.ledger_state(ledger_key))?;
+    state.current_key_version = material.current_key_version;
     state.bootstrapped = true;
     state.save(&paths.ledger_state(ledger_key))?;
 
@@ -469,7 +524,7 @@ fn sync_ledger(
 ) -> Result<core_sync::SyncOutcome, SyncError> {
     let server = require_server(paths)?;
     let account = require_account(paths)?;
-    let state = LedgerSyncState::load(&paths.ledger_state(ledger_key))?;
+    let mut state = LedgerSyncState::load(&paths.ledger_state(ledger_key))?;
     if !state.registered {
         return Err(SyncError::LedgerNotEnabled);
     }
@@ -479,6 +534,14 @@ fn sync_ledger(
     let api = SyncApi::new(transport, &server.server_url);
     let access = session.access(&api)?;
     let devices = api.devices(&access)?;
+    ensure_enrollment(
+        &api,
+        &access,
+        &material,
+        &devices,
+        &mut state,
+        &paths.ledger_state(ledger_key),
+    )?;
     let verifying = runner::verifying_keys(&devices)?;
     let engine_transport =
         EngineTransport::new(SyncApi::new(transport, &server.server_url), &session);
@@ -487,7 +550,6 @@ fn sync_ledger(
             runner::run(database, &material, verifying, &engine_transport)
         })?;
 
-    let mut state = LedgerSyncState::load(&paths.ledger_state(ledger_key))?;
     state.last_sync_at = Some(now_ms());
     state.last_error = None;
     state.save(&paths.ledger_state(ledger_key))?;

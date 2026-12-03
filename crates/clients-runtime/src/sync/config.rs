@@ -9,6 +9,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use super::error::SyncError;
 
@@ -221,6 +222,8 @@ pub struct LedgerSyncState {
     pub current_key_version: u32,
     /// The last successful sync as Unix milliseconds.
     pub last_sync_at: Option<i64>,
+    /// The account devices this device has already wrapped its key for.
+    pub enrolled_devices: Vec<Uuid>,
     /// The message key of the last failure, when one is pending.
     pub last_error: Option<String>,
 }
@@ -232,6 +235,7 @@ impl Default for LedgerSyncState {
             bootstrapped: false,
             current_key_version: 1,
             last_sync_at: None,
+            enrolled_devices: Vec::new(),
             last_error: None,
         }
     }

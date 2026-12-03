@@ -5,8 +5,8 @@ revision. `Cargo.lock` records the same revision.
 
 | Item        | Value                                                                                                                                                             |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pinned on   | 2026-11-27                                                                                                                                                        |
-| Revision    | `184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4`                                                                                                                        |
+| Pinned on   | 2026-12-02                                                                                                                                                        |
+| Revision    | `e86fa7ab457ad3506cdfbb1428fa410c35cdbc53`                                                                                                                        |
 | Tag         | None on this revision; the annotated `v0.1.0` tag remains on the previous integration pin `7e9cdef`.                                                              |
 | Crates      | `core-domain`, `core-application`, `core-persistence`, `core-sync`, `core-crypto`, `core-testkit`                                                                 |
 | Consumed by | `clients-runtime` (`core-domain`, `core-application`, `core-crypto`, `core-persistence`); the other entries are declared for the sync and test work that follows. |
@@ -46,6 +46,6 @@ never committed and CI fails when it exists.
 
 The annotated tag `v0.1.0` was pushed to `bluewhale_core` on 2026-11-26 and
 points at `7e9cdef`. The pin is by revision; it now follows the tag to include
-the category ranking report added in core `184f288`, so no new tag was created
-for this pin. Record the revision and tag state in the table when either
+the category ranking report added in core `184f288` and the sync key-envelope
+read added in core `e86fa7a`, so no new tag was created for this pin. Record the revision and tag state in the table when either
 changes. The crates are not published to crates.io.

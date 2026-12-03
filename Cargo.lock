@@ -704,7 +704,7 @@ dependencies = [
 [[package]]
 name = "core-application"
 version = "0.1.0"
-source = "git+https://github.com/BerryUIKI/bluewhale_core?rev=184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4#184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4"
+source = "git+https://github.com/BerryUIKI/bluewhale_core?rev=e86fa7ab457ad3506cdfbb1428fa410c35cdbc53#e86fa7ab457ad3506cdfbb1428fa410c35cdbc53"
 dependencies = [
  "core-domain",
  "jiff 1.0.3",
@@ -717,7 +717,7 @@ dependencies = [
 [[package]]
 name = "core-crypto"
 version = "0.1.0"
-source = "git+https://github.com/BerryUIKI/bluewhale_core?rev=184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4#184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4"
+source = "git+https://github.com/BerryUIKI/bluewhale_core?rev=e86fa7ab457ad3506cdfbb1428fa410c35cdbc53#e86fa7ab457ad3506cdfbb1428fa410c35cdbc53"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -734,7 +734,7 @@ dependencies = [
 [[package]]
 name = "core-domain"
 version = "0.1.0"
-source = "git+https://github.com/BerryUIKI/bluewhale_core?rev=184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4#184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4"
+source = "git+https://github.com/BerryUIKI/bluewhale_core?rev=e86fa7ab457ad3506cdfbb1428fa410c35cdbc53#e86fa7ab457ad3506cdfbb1428fa410c35cdbc53"
 dependencies = [
  "jiff 1.0.3",
  "unicode-normalization",
@@ -785,7 +785,7 @@ dependencies = [
 [[package]]
 name = "core-persistence"
 version = "0.1.0"
-source = "git+https://github.com/BerryUIKI/bluewhale_core?rev=184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4#184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4"
+source = "git+https://github.com/BerryUIKI/bluewhale_core?rev=e86fa7ab457ad3506cdfbb1428fa410c35cdbc53#e86fa7ab457ad3506cdfbb1428fa410c35cdbc53"
 dependencies = [
  "core-domain",
  "jiff 1.0.3",
@@ -797,7 +797,7 @@ dependencies = [
 [[package]]
 name = "core-sync"
 version = "0.1.0"
-source = "git+https://github.com/BerryUIKI/bluewhale_core?rev=184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4#184f2887bcc60dc6fd140cc3c90cc5c9b5168ff4"
+source = "git+https://github.com/BerryUIKI/bluewhale_core?rev=e86fa7ab457ad3506cdfbb1428fa410c35cdbc53#e86fa7ab457ad3506cdfbb1428fa410c35cdbc53"
 dependencies = [
  "base64 0.23.1",
  "core-application",
