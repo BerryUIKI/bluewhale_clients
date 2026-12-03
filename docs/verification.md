@@ -966,3 +966,127 @@ input`, and `SendKeys`.
 - **TalkBack, 10k performance, signed AAB, device matrix:** deferred to P4.5.
 - **Advisory database refresh:** the network fetch failed; the offline check
   used the cache from the earlier refresh.
+
+## Phase 4.4 sync status, app lock, and new-device restore (2026-12-03)
+
+### Changes
+
+- The application lock now follows the Android activity lifecycle instead of
+  only the leave-task hint. Leaving the foreground closes the open ledger and
+  arms an optional grace period; returning reopens the ledger inside the
+  deadline or leaves it locked. The grace is immediate by default and can be 30
+  seconds, 1 minute, or 5 minutes (`device.json`, capped at one hour).
+- With the lock enabled, the desktop and Android shells construct the ledger
+  service closed, so a killed process shows the lock screen without opening or
+  decrypting a database. A runtime test asserts the closed start.
+- `onStart` requests the foreground and `onStop` the background, skipped for
+  configuration changes and an active document picker. The native bridge emits
+  `app-locked` and `app-resumed`; the interface invalidates the lock state and,
+  on resume, the sync queries, so a background run's result appears without a
+  reload.
+- Sync protocol v1 gains `GET /v1/ledgers/{ledger_id}/keys`, returning the
+  requesting device's envelopes (one per key version; an empty list means the
+  device is not enrolled). The core contract, fixtures, and the server's pinned
+  contract copy were updated in core `e86fa7a` and server `24e9bf8`; the client
+  pin advances to `e86fa7a`.
+- When a device syncs, it compares the account's active devices with the ones it
+  has wrapped the current ledger key for and uploads envelopes for the full
+  active set when a device has joined (`enrolled_devices` in `LedgerSyncState`).
+- Restore: `remote_ledgers` lists the server's ledgers and marks local ones;
+  `restore` reads the device's envelopes, unwraps the ledger key, creates an
+  empty SQLCipher database protected by the platform protector, saves the sync
+  key material, replays the retained operation log from cursor 0, adds the
+  ledger to the catalog, and selects it. A failure removes the partial
+  directory. No snapshot upload or object storage is used; the design's snapshot
+  path remains a future optimization.
+- `clients-ipc` gains `sync_remote_ledgers` and `sync_restore_ledger`; the
+  interface adds a restore page reachable from first-run setup and the ledger
+  list, a pending-authorization explanation whose retry re-runs the restore, and
+  a navigation that waits for the catalog refetch.
+- A `device_a` example acts as the second device for host and emulator checks;
+  `e2e/android/restore.mjs` covers restore and conflicts, and `platform.mjs` and
+  `sync.mjs` extend the lock and background checks.
+
+### Environment
+
+| Item           | Value                                                                                           |
+| -------------- | ----------------------------------------------------------------------------------------------- |
+| Date           | 2026-12-03                                                                                      |
+| Host           | Windows 10 Pro 10.0.19045, `x86_64-pc-windows-msvc`                                             |
+| Node / pnpm    | 24.15.0 / 11.18.0                                                                               |
+| Rust           | 1.97.1                                                                                          |
+| Emulator       | `sdk_gphone64_x86_64`, Android 16 (API 36), `x86_64`, serial `emulator-5554`                    |
+| Server harness | `bluewhale_server` `TestSyncHarness` on `127.0.0.1:18080`, PostgreSQL 17.7 on `127.0.0.1:55432` |
+| Core pin       | `e86fa7ab457ad3506cdfbb1428fa410c35cdbc53`                                                      |
+
+### Commands and results
+
+| Command                                                                                           | Result                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm format`, `pnpm lint`, `pnpm typecheck`                                                      | Clean.                                                                                                                                                                                                                                                                                                                  |
+| `pnpm test`                                                                                       | 19 files, 101 tests passed.                                                                                                                                                                                                                                                                                             |
+| `cargo fmt --all --check`                                                                         | Clean.                                                                                                                                                                                                                                                                                                                  |
+| `cargo clippy --workspace --all-targets -- -D warnings`                                           | Clean.                                                                                                                                                                                                                                                                                                                  |
+| `cargo test --workspace`                                                                          | 115 tests passed (24 IPC, 88 runtime, 3 other); the OpenSSL PDB linker warnings are benign.                                                                                                                                                                                                                             |
+| `cargo deny check`                                                                                | advisories, bans, licenses, and sources ok.                                                                                                                                                                                                                                                                             |
+| `cargo check --target x86_64-linux-android -p clients-platform -p clients-runtime -p clients-ipc` | Passed in 1m09s.                                                                                                                                                                                                                                                                                                        |
+| `cargo test -p core-sync --test contract` (core)                                                  | 6 tests passed.                                                                                                                                                                                                                                                                                                         |
+| `go test ./...` (server)                                                                          | ok; the harness run below exercised the new endpoint live.                                                                                                                                                                                                                                                              |
+| `android/build-debug.ps1`                                                                         | APK 265,232,762 bytes; 3m32s for the first build and 2m36s for the final rebuild with the restore fix.                                                                                                                                                                                                                  |
+| `node e2e/android/platform.mjs`                                                                   | 8 steps passed: capabilities, first-run setup, notifications, immediate lock and credential unlock, 30-second grace (5 s stays open, 35 s locks), process death stays locked, SAF export (2,851 bytes), state restoration.                                                                                              |
+| `node e2e/android/sync.mjs`                                                                       | 7 steps passed: sign-in and enable, queue survives process death (pending 1 → 0 because the launch run pushed it, harness 45 → 46), forced worker push (46 → 47), idempotent second run, failure notification.                                                                                                          |
+| `node e2e/android/restore.mjs`                                                                    | 9 steps passed: two devices enrolled, the first restore waits for authorization, the retry restores and selects the ledger (`ledgerEnabled` true), both sides edit, the conflict resolves with Keep local, and device A converges on `Device B update` / `25.50` while Android reports no pending changes or conflicts. |
+| `device_a` host check                                                                             | A second device restored the ledger (pending authorization first, then `Host A lunch` / `25.50`), and a concurrent edit surfaced as a conflict on the later puller, which kept its local value; the other device then pulled the same value.                                                                            |
+
+### Emulator checks
+
+The platform runner granted the notification permission through the system
+dialog, enabled the lock, left and reopened the task immediately (locked),
+unlocked with the device credential, set the grace to 30 seconds, and checked a
+5-second return (no prompt) and a 35-second return (locked). It then
+force-stopped the process and confirmed the relaunched application showed the
+lock screen before any ledger was opened. The sync runner forced the scheduled
+worker because the emulator does not always run it on its own; the launch run
+pushed the queued entry in this run, which the runner records instead of treating
+as a queue loss. The restore runner used the host helper as the first device:
+the cleared Android install signed in as a second device, saw the ledger but was
+told to wait, and restored it after the helper synced. Each side then edited the
+entry once; the older revision surfaced as a conflict on Android because the
+other device's edit arrived after Android had pushed its own, and keeping the
+local value converged both devices.
+
+### Observations
+
+- The scheduled work can run at launch and drain a queued change on the
+  emulator. The process-death step therefore asserts the entry is not lost
+  (still queued or pushed by the launch run) and records a fresh entry for the
+  forced worker path.
+- The Playwright Android driver occasionally reported no WebView page for the
+  full 120 seconds right after a data clear while the DevTools socket was
+  present; two runs failed that way. The helper now matches the listed WebView
+  to the running application process instead of trusting any socket for the
+  package, and the final platform, sync, and restore reruns attached on the
+  first or second attempt.
+- Replay cost is linear in the retained operation log; the harness ledgers hold
+  fewer than 50 operations, so large-ledger restore time is not measured.
+- The retry after a pending authorization needed an explicit navigation callback
+  on the retry path; the emulator run exposed this and the shipped build fixes
+  it.
+- The emulator reported validated network connectivity during these runs, but
+  WorkManager still needed forcing for the one-time worker in the sync check.
+
+### Not verified in this environment
+
+- **Physical devices and other Android versions:** only the API 36 x86_64
+  emulator; the minimum SDK is 24.
+- **Fingerprint and face prompts:** the emulator has no enrolled biometric, so
+  only the device-credential fallback was exercised. Windows Hello was excluded
+  from scope.
+- **Snapshot restore:** restore replays the operation log only; snapshot
+  upload/download and large-ledger replay time are not implemented or measured.
+- **Restore edge cases:** process death during a restore, several simultaneous
+  conflicts, and revoking the restored device are not exercised.
+- **Windows desktop run for this increment:** the shared interface and the
+  desktop lock path were compiled and unit tested, but the desktop end-to-end
+  suite was not rerun for P4.4.
+- **TalkBack, 10k performance, signed AAB, device matrix:** deferred to P4.5.

@@ -108,9 +108,29 @@ node e2e/android/platform.mjs --adb "D:\dev\android\sdk\platform-tools\adb.exe" 
 The runner clears the application data, sets a temporary device PIN, enables
 notification permission through the system dialog, enables the app lock, leaves
 and reopens the app to confirm the lock, unlocks with the device credential,
-exports through the system document picker and validates the JSON, then
+checks that a return inside a 30-second grace period stays unlocked and a
+return after it locks, force-stops the process to confirm a cold start stays
+locked, exports through the system document picker and validates the JSON, then
 disables the plugins and clears the PIN. The system dialogs are driven with
 `uiautomator`; Playwright cannot reach them.
+
+## Two-device restore check
+
+Start PostgreSQL and the server harness (below), build the host helper, then
+run:
+
+```powershell
+cargo build -p clients-runtime --example device_a
+node e2e/android/restore.mjs --adb "D:\dev\android\sdk\platform-tools\adb.exe" --serial emulator-5554 --harness http://127.0.0.1:18080
+```
+
+`device_a` is a development helper, not product code: it signs a second client
+into a fresh account, creates a ledger, records an entry, and prints
+`key=value` lines. The runner restores that ledger on a cleared Android install,
+first showing the pending authorization until the helper syncs, then checking
+the restored entry. It then edits the entry on both sides: the older local
+revision surfaces as a conflict on Android, keeping the local value converges
+both devices, and the helper confirms the final value.
 
 ## Background sync check
 
@@ -123,10 +143,14 @@ node e2e/android/sync.mjs --adb "D:\dev\android\sdk\platform-tools\adb.exe" --se
 
 The runner forwards the harness port over `adb reverse`, signs in with a fresh
 account, enables sync, records an entry, and leaves the app so the one-time
-worker pushes it. The emulator's network is not validated, so WorkManager holds
-the work; the runner forces the scheduled job instead. It checks the harness
-summary for the pushed operation, reads the last-sync time, and then removes
-the port forward to make the next worker fail and confirm the notification.
+worker pushes it. It also force-stops the process with the entry still queued
+and checks that the entry is not lost: it either stays queued or the run
+scheduled at launch pushes it, which the harness count shows. It then runs the
+worker twice to show a second run changes nothing. The emulator's network is not
+validated, so WorkManager may hold the work; the runner forces the scheduled job
+when nothing ran. It checks the harness summary for the pushed operation, reads
+the last-sync time, and then removes the port forward to make the next worker
+fail and confirm the notification.
 
 ## Data
 
