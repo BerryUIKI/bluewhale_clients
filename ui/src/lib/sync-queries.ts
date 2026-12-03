@@ -150,10 +150,17 @@ export function useSyncRemoteLedgers(enabled: boolean) {
 /** Restores a ledger from the sync server and selects it. */
 export function useSyncRestoreLedger() {
   const ipc = useIpc();
-  const invalidate = useInvalidateAfterSync();
+  const client = useQueryClient();
   return useMutation<LedgerSummaryDto, Error, string>({
     mutationFn: (ledgerId) => ipc.syncRestoreLedger(ledgerId),
-    onSuccess: invalidate,
+    // Wait for the refreshed catalog before the page navigates, so the shell
+    // sees the restored ledger instead of the first-run setup.
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: syncKeys.all }),
+        client.invalidateQueries(),
+      ]);
+    },
   });
 }
 

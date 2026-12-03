@@ -98,6 +98,7 @@ describe("restore page", () => {
     fake.state.syncActionError = null;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(fake.state.activeLedgerId).toBe("ledger-e5f6a7b8"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   });
 
   it("says when the account holds no ledgers yet", async () => {

@@ -20,6 +20,9 @@ export function RestorePage() {
   const restore = useSyncRestoreLedger();
   const pendingAuthorization =
     restore.error !== null && errorMessageKey(restore.error) === "errors.sync_enrollment_pending";
+  const restoreLedger = (ledgerId: string) => {
+    restore.mutate(ledgerId, { onSuccess: () => navigate("/", { replace: true }) });
+  };
 
   return (
     <section className="mx-auto max-w-3xl space-y-6">
@@ -95,11 +98,7 @@ export function RestorePage() {
                       type="button"
                       className="button"
                       disabled={restore.isPending}
-                      onClick={() =>
-                        restore.mutate(ledger.ledgerId, {
-                          onSuccess: () => navigate("/", { replace: true }),
-                        })
-                      }
+                      onClick={() => restoreLedger(ledger.ledgerId)}
                     >
                       {restore.isPending && restore.variables === ledger.ledgerId
                         ? t("sync.restoring")
@@ -126,7 +125,7 @@ export function RestorePage() {
                     disabled={restore.isPending}
                     onClick={() => {
                       if (restore.variables) {
-                        restore.mutate(restore.variables);
+                        restoreLedger(restore.variables);
                       } else {
                         void remote.refetch();
                       }
