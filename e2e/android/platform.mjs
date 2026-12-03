@@ -146,7 +146,7 @@ try {
   console.log(`android: cold start ${coldStart.totalTimeMs ?? "?"} ms`);
 
   androidDevice = await startDevice(serial);
-  page = await connect(androidDevice);
+  page = await connect(androidDevice, 120_000, adb);
 
   const platform = { device, coldStartMs: coldStart.totalTimeMs };
 
@@ -270,7 +270,7 @@ try {
     launch(adb);
     await sleep(3_000);
     androidDevice = await startDevice(serial);
-    page = await connect(androidDevice);
+    page = await connect(androidDevice, 120_000, adb);
     // A killed process starts locked: no ledger was opened before the prompt.
     await expectHeading(page, "Bluewhale is locked");
     await unlockWithPin();

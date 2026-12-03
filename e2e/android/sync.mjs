@@ -150,7 +150,7 @@ try {
   console.log(`android: cold start ${coldStart.totalTimeMs ?? "?"} ms`);
 
   androidDevice = await startDevice(serial);
-  page = await connect(androidDevice);
+  page = await connect(androidDevice, 120_000, adb);
 
   const result = { harness, coldStartMs: coldStart.totalTimeMs };
 
@@ -218,6 +218,7 @@ try {
     if (before.pending < 1) {
       throw new Error(`the entry was not queued before the kill: ${JSON.stringify(before)}`);
     }
+    const operationsBefore = (await summary()).operations;
     // The driver caches the WebView it has seen; drop it for the relaunch.
     await androidDevice?.close().catch(() => {});
     androidDevice = null;
@@ -226,17 +227,51 @@ try {
     launch(adb);
     await sleep(3_000);
     androidDevice = await startDevice(serial);
-    page = await connect(androidDevice);
+    page = await connect(androidDevice, 120_000, adb);
     const after = await expectInvoke("sync_status");
-    if (after.pending !== before.pending) {
+    const operationsAfter = (await summary()).operations;
+    // The scheduled work may run on launch and drain the queue; losing the
+    // queued entry is the failure this step checks for.
+    const pushedOnLaunch = after.pending === 0 && operationsAfter > operationsBefore;
+    if (after.pending !== before.pending && !pushedOnLaunch) {
       throw new Error(
         `the queue changed across process death: ${before.pending} -> ${after.pending}`,
       );
     }
-    result.processDeathPending = after.pending;
+    const list = await expectInvoke("transaction_list", {
+      request: { scope: "active", searchText: "Background lunch" },
+    });
+    if (!list.transactions.some((entry) => entry.note === "Background lunch")) {
+      throw new Error("the recorded entry was lost across process death");
+    }
+    result.processDeath = {
+      pendingBefore: before.pending,
+      pendingAfter: after.pending,
+      operationsBefore,
+      operationsAfter,
+      pushedOnLaunch,
+    };
   });
 
-  await runStep("pushing the entry from the background worker", async () => {
+  await runStep("pushing an entry from the background worker", async () => {
+    // Record a fresh entry so the worker path runs even when the launch sync
+    // already drained the queue.
+    const master = await expectInvoke("master_data");
+    await expectInvoke("transaction_create", {
+      request: {
+        kind: "expense",
+        amountText: "4.56",
+        occurredAt: "2026-12-03T18:00",
+        accountId: master.accounts[0].id,
+        categoryId: master.categories[0].id,
+        tagIds: [],
+        note: "Background worker lunch",
+      },
+    });
+    const queued = await expectInvoke("sync_status");
+    if (queued.pending < 1) {
+      throw new Error(`the worker entry was not queued: ${JSON.stringify(queued)}`);
+    }
     const before = (await summary()).operations;
     adb("shell", "input", "keyevent", "3");
     await sleep(3_000);

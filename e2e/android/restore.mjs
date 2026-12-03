@@ -10,9 +10,10 @@
 // The runner signs a host client (device A) into a fresh account, creates and
 // syncs a ledger, then starts a cleared Android install and restores that
 // ledger through the interface. The first restore attempt waits for device A to
-// authorize the new device; after that the ledger and its entry appear. Device A
-// then edits the entry, the Android side edits the same entry before syncing,
-// resolves the conflict, and both devices converge on the same value.
+// authorize the new device; after that the ledger and its entry appear. The
+// Android side then edits the entry and syncs, device A edits the same entry and
+// syncs, the older local revision surfaces as a conflict on the Android side,
+// and keeping the local value converges both devices.
 import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -161,7 +162,7 @@ try {
   adb("reverse", `tcp:${port}`, `tcp:${port}`);
   adb("shell", "pm", "clear", packageName);
 
-  const result = { harness, email, deviceA: deviceAData };
+  const result = { harness, email, deviceAData };
 
   await runStep("device A creates a ledger and syncs it", async () => {
     await deviceA("configure", ["--server", `http://127.0.0.1:${port}`]);
@@ -198,7 +199,7 @@ try {
   const coldStart = launch(adb);
   console.log(`android: cold start ${coldStart.totalTimeMs ?? "?"} ms`);
   androidDevice = await startDevice(serial);
-  page = await connect(androidDevice);
+  page = await connect(androidDevice, 120_000, adb);
   result.coldStartMs = coldStart.totalTimeMs;
 
   await runStep("the second device signs in on the restore page", async () => {
@@ -253,7 +254,19 @@ try {
     result.restored = true;
   });
 
-  await runStep("device A edits the entry and syncs", async () => {
+  await runStep("the second device edits the entry and syncs", async () => {
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expectHeading(page, "Edit transaction");
+    await page.getByLabel("Note").fill("Device B update");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expectText(page, "Transaction updated.", 30_000);
+    await page.getByRole("link", { name: "Sync", exact: true }).click();
+    await page.getByRole("button", { name: "Sync now" }).click();
+    const status = await waitForIdle(60_000);
+    result.deviceBEdit = { note: "Device B update", pending: status.pending };
+  });
+
+  await runStep("device A edits the same entry and syncs", async () => {
     const edited = await deviceA("edit", [
       "--transaction",
       transactionId,
@@ -272,21 +285,7 @@ try {
     result.deviceAEdit = { amount: edited.amount, pushed: synced.pushed };
   });
 
-  await runStep("the second device edits the same entry before syncing", async () => {
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
-    await expectHeading(page, "Edit transaction");
-    await page.getByLabel("Note").fill("Device B update");
-    await page.getByRole("button", { name: "Save" }).click();
-    await expectText(page, "Transaction updated.", 30_000);
-    const queued = await expectInvoke("sync_status");
-    if (queued.pending < 1) {
-      throw new Error(`the local edit was not queued: ${JSON.stringify(queued)}`);
-    }
-    result.localEditPending = queued.pending;
-  });
-
   await runStep("the second device resolves the conflict and syncs", async () => {
-    await page.getByRole("link", { name: "Sync", exact: true }).click();
     await page.getByRole("button", { name: "Sync now" }).click();
     await expectText(page, "Keep local", 60_000);
     await page.getByRole("button", { name: "Keep local", exact: true }).click();
@@ -302,10 +301,14 @@ try {
       throw new Error(`device A did not pull the resolution: ${JSON.stringify(synced)}`);
     }
     const shown = await deviceA("show", ["--transaction", transactionId]);
-    if (shown.note !== "Device B update") {
+    if (shown.note !== "Device B update" || shown.amount !== "25.50") {
       throw new Error(`device A did not converge: ${JSON.stringify(shown)}`);
     }
-    result.converged = { note: shown.note, pulled: synced.pulled };
+    result.converged = {
+      note: shown.note,
+      amount: shown.amount,
+      pulled: synced.pulled,
+    };
   });
 
   await writeFile(

@@ -108,27 +108,40 @@ export async function startDevice(serial) {
 }
 
 /** Connects to the running WebView and returns its Playwright page. */
-export async function connect(androidDevice, timeout = 120_000) {
+export async function connect(androidDevice, timeout = 120_000, adb = null) {
   const deadline = Date.now() + timeout;
   let lastError = null;
   let attempt = 0;
   while (Date.now() < deadline) {
     attempt += 1;
     try {
-      const webView = await androidDevice.webView({ pkg: packageName }, { timeout: 30_000 });
-      // A freshly started WebView can accept the socket before its page target
-      // is attached; `page()` waits for that event without a timeout, so race
-      // it and retry instead of blocking the run.
-      const page = await Promise.race([webView.page(), sleep(10_000).then(() => undefined)]);
-      if (page) {
-        await page
-          .locator("body")
-          .waitFor({ state: "attached", timeout: 15_000 })
-          .catch(() => {});
-        console.log(`android: WebView connected on attempt ${attempt}`);
-        return page;
+      // A socket from the process killed by a data clear can linger; prefer the
+      // WebView owned by the process that is running now.
+      const pid = adb ? applicationPid(adb) : null;
+      const views = await androidDevice.webViews();
+      let webView = views.find(
+        (view) => view.pkg() === packageName && (pid === null || String(view.pid()) === pid),
+      );
+      if (!webView && pid === null) {
+        webView = await androidDevice.webView({ pkg: packageName }, { timeout: 30_000 });
       }
-      lastError = new Error("the WebView exposed no page yet");
+      if (!webView) {
+        lastError = new Error(`the WebView of process ${pid ?? "?"} is not listed yet`);
+      } else {
+        // A freshly started WebView can accept the socket before its page
+        // target is attached; `page()` waits for that event without a timeout,
+        // so race it and retry instead of blocking the run.
+        const page = await Promise.race([webView.page(), sleep(10_000).then(() => undefined)]);
+        if (page) {
+          await page
+            .locator("body")
+            .waitFor({ state: "attached", timeout: 15_000 })
+            .catch(() => {});
+          console.log(`android: WebView connected on attempt ${attempt}`);
+          return page;
+        }
+        lastError = new Error("the WebView exposed no page yet");
+      }
     } catch (error) {
       lastError = error;
     }
