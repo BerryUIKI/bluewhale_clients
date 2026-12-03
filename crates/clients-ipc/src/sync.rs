@@ -38,6 +38,39 @@ pub struct SyncStatusDto {
     pub last_error: Option<String>,
 }
 
+/// One ledger the account holds on the sync server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteLedgerDto {
+    /// The ledger identity.
+    pub ledger_id: String,
+    /// The latest key version the server knows.
+    pub latest_key_version: u32,
+    /// The last operation sequence as a decimal string.
+    pub latest_seq: String,
+    /// Whether this device already has the ledger in its catalog.
+    pub local: bool,
+}
+
+/// The request to restore a ledger from the server.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncRestoreRequestDto {
+    /// The ledger identity to restore.
+    pub ledger_id: String,
+}
+
+impl From<clients_runtime::RemoteLedger> for RemoteLedgerDto {
+    fn from(ledger: clients_runtime::RemoteLedger) -> Self {
+        Self {
+            ledger_id: ledger.ledger_id,
+            latest_key_version: ledger.latest_key_version,
+            latest_seq: ledger.latest_seq.to_string(),
+            local: ledger.local,
+        }
+    }
+}
+
 /// The request to store the server address.
 #[derive(Debug, Clone, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -281,7 +314,7 @@ impl From<DeviceSummary> for SyncDeviceDto {
 
 pub(crate) fn map_sync_error(error: SyncError) -> CommandError {
     let code = match error {
-        SyncError::NoActiveLedger => ErrorCode::Unavailable,
+        SyncError::NoActiveLedger | SyncError::EnrollmentPending => ErrorCode::Unavailable,
         SyncError::NotConfigured
         | SyncError::NotSignedIn
         | SyncError::AuthExpired
@@ -293,7 +326,10 @@ pub(crate) fn map_sync_error(error: SyncError) -> CommandError {
         | SyncError::KeyMaterialMissing
         | SyncError::KeyProtection => ErrorCode::InvalidRequest,
         SyncError::ConflictNotFound | SyncError::ConflictResolved => ErrorCode::Conflict,
-        SyncError::Network | SyncError::ServerRejected | SyncError::Internal => ErrorCode::Internal,
+        SyncError::Network
+        | SyncError::ServerRejected
+        | SyncError::RestoreFailed
+        | SyncError::Internal => ErrorCode::Internal,
     };
     CommandError::new(code, error.message_key())
 }

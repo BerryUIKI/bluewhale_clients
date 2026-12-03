@@ -368,6 +368,24 @@ export const commands = {
 	 *  Returns [`CommandError`] when sync is not enabled or a store read fails.
 	 */
 	syncRepairQueue: (options?: InvokeOptions) => typedError<SyncStatusDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("sync_repair_queue", undefined, options)),
+	/**
+	 *  Lists the account's server ledgers and whether this device has them.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] before setup, when the request fails, or when the
+	 *  catalog cannot be read.
+	 */
+	syncRemoteLedgers: (options?: InvokeOptions) => typedError<RemoteLedgerDto[], CommandError_Serialize>(__TAURI_INVOKE("sync_remote_ledgers", undefined, options)),
+	/**
+	 *  Restores a ledger from the server on this device and selects it.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`CommandError`] until another device authorizes this device, when
+	 *  the ledger cannot be replayed, or for a network failure.
+	 */
+	syncRestoreLedger: (request: SyncRestoreRequestDto, options?: InvokeOptions) => typedError<LedgerSummaryDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("sync_restore_ledger", { request }, options)),
 	/**  Returns the platform features the interface may offer. */
 	platformCapabilities: (options?: InvokeOptions) => __TAURI_INVOKE<PlatformCapabilitiesDto>("platform_capabilities", undefined, options),
 	/**
@@ -1406,6 +1424,18 @@ export type PlatformCapabilitiesDto = {
 	backgroundSync: boolean,
 };
 
+/**  One ledger the account holds on the sync server. */
+export type RemoteLedgerDto = {
+	/**  The ledger identity. */
+	ledgerId: string,
+	/**  The latest key version the server knows. */
+	latestKeyVersion: number,
+	/**  The last operation sequence as a decimal string. */
+	latestSeq: string,
+	/**  Whether this device already has the ledger in its catalog. */
+	local: boolean,
+};
+
 /**  The result of removing a ledger from this device. */
 export type RemovedLedgerDto = {
 	/**  The removed ledger identity. */
@@ -1562,6 +1592,12 @@ export type SyncResolveRequestDto = {
 	conflictId: string,
 	/**  The side to keep. */
 	resolution: SyncResolutionDto,
+};
+
+/**  The request to restore a ledger from the server. */
+export type SyncRestoreRequestDto = {
+	/**  The ledger identity to restore. */
+	ledgerId: string,
 };
 
 /**  The request to revoke a device. */

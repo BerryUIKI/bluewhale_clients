@@ -56,9 +56,9 @@ pub use settings::{
     LedgerSettingsUpdateRequestDto,
 };
 pub use sync::{
-    SyncConfigureRequestDto, SyncConflictDto, SyncDeviceDto, SyncEntityTypeDto,
+    RemoteLedgerDto, SyncConfigureRequestDto, SyncConflictDto, SyncDeviceDto, SyncEntityTypeDto,
     SyncMagicLinkRequestDto, SyncOutcomeDto, SyncResolutionDto, SyncResolveRequestDto,
-    SyncRevokeRequestDto, SyncStatusDto, SyncVerifyRequestDto,
+    SyncRestoreRequestDto, SyncRevokeRequestDto, SyncStatusDto, SyncVerifyRequestDto,
 };
 pub use transactions::{
     TransactionCreateRequestDto, TransactionDirectionDto, TransactionDto, TransactionKindDto,
@@ -140,6 +140,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::sync_devices,
             commands::sync_revoke_device,
             commands::sync_repair_queue,
+            commands::sync_remote_ledgers,
+            commands::sync_restore_ledger,
             commands::platform_capabilities,
             commands::device_settings,
             commands::device_settings_update,

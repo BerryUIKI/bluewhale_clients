@@ -54,6 +54,7 @@ import type {
   TransactionUpdateRequestDto,
   SyncConfigureRequestDto,
   SyncConflictDto,
+  RemoteLedgerDto,
   SyncDeviceDto,
   SyncMagicLinkRequestDto,
   SyncOutcomeDto,
@@ -116,6 +117,7 @@ export type {
   MasterDataDto,
   NotificationStatusDto,
   PlatformCapabilitiesDto,
+  RemoteLedgerDto,
   RemovedLedgerDto,
   TagCreateRequestDto,
   TagDto,
@@ -423,6 +425,16 @@ export function syncDevices(): Promise<SyncDeviceDto[]> {
 /** Revokes a device. */
 export function syncRevokeDevice(request: SyncRevokeRequestDto): Promise<SyncStatusDto> {
   return call(() => commands.syncRevokeDevice(request));
+}
+
+/** Lists the account's ledgers on the sync server. */
+export function syncRemoteLedgers(): Promise<RemoteLedgerDto[]> {
+  return call(() => commands.syncRemoteLedgers());
+}
+
+/** Restores a ledger from the sync server on this device. */
+export function syncRestoreLedger(ledgerId: string): Promise<LedgerSummaryDto> {
+  return call(() => commands.syncRestoreLedger({ ledgerId }));
 }
 
 /** Queues entities that were saved locally but never recorded. */

@@ -7,7 +7,8 @@ use clients_runtime::transactions as transaction_service;
 use clients_runtime::{
     DashboardError, DeviceSettings, DeviceSettingsError, MasterDataError, SettingsError,
     TransactionError, dashboard as dashboard_service, export_active, master_data,
-    settings as settings_service, sync::UreqTransport, sync::service as sync_service,
+    settings as settings_service, sync::UreqTransport, sync::restore as sync_restore,
+    sync::service as sync_service,
 };
 
 use crate::dashboard::{
@@ -35,9 +36,9 @@ use crate::settings::{
     LedgerSettingsDto, LedgerSettingsEntryDto, LedgerSettingsUpdateRequestDto, map_settings_error,
 };
 use crate::sync::{
-    SyncConfigureRequestDto, SyncConflictDto, SyncDeviceDto, SyncMagicLinkRequestDto,
-    SyncOutcomeDto, SyncResolveRequestDto, SyncRevokeRequestDto, SyncStatusDto,
-    SyncVerifyRequestDto, map_sync_error,
+    RemoteLedgerDto, SyncConfigureRequestDto, SyncConflictDto, SyncDeviceDto,
+    SyncMagicLinkRequestDto, SyncOutcomeDto, SyncResolveRequestDto, SyncRestoreRequestDto,
+    SyncRevokeRequestDto, SyncStatusDto, SyncVerifyRequestDto, map_sync_error,
 };
 use crate::transactions::{
     TransactionCreateRequestDto, TransactionDto, TransactionListDto, TransactionQueryRequestDto,
@@ -945,6 +946,49 @@ pub async fn sync_repair_queue(app: AppHandle) -> Result<SyncStatusDto, CommandE
         let service = state.lock()?;
         sync_service::repair_queue(&service).map_err(map_sync_error)?;
         Ok(SyncStatusDto::from(sync_service::status(&service)))
+    })
+    .await
+}
+
+/// Lists the account's server ledgers and whether this device has them.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] before setup, when the request fails, or when the
+/// catalog cannot be read.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_remote_ledgers(app: AppHandle) -> Result<Vec<RemoteLedgerDto>, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let service = state.lock()?;
+        let transport = UreqTransport::new();
+        sync_restore::remote_ledgers(&service, &transport)
+            .map(|ledgers| ledgers.into_iter().map(RemoteLedgerDto::from).collect())
+            .map_err(map_sync_error)
+    })
+    .await
+}
+
+/// Restores a ledger from the server on this device and selects it.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] until another device authorizes this device, when
+/// the ledger cannot be replayed, or for a network failure.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_restore_ledger(
+    app: AppHandle,
+    request: SyncRestoreRequestDto,
+) -> Result<LedgerSummaryDto, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let mut service = state.lock()?;
+        let transport = UreqTransport::new();
+        sync_restore::restore(&mut service, &transport, &request.ledger_id)
+            .map(LedgerSummaryDto::from)
+            .map_err(map_sync_error)
     })
     .await
 }
