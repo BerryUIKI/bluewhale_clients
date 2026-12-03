@@ -570,6 +570,72 @@ impl LedgerService {
         }
     }
 
+    /// Creates an empty ledger database for a restore from another device.
+    ///
+    /// The key file is written and the database schema is created; the caller
+    /// replays the server's operations before [`Self::finish_restore`] adds
+    /// the ledger to the catalog.
+    ///
+    /// # Errors
+    ///
+    /// Returns a key protection, write, or database error.
+    pub(crate) fn prepare_restore(&self, id: &str) -> Result<SqliteLedger, LedgerError> {
+        let directory = self.directory(id);
+        fs::create_dir_all(&directory).map_err(|_| LedgerError::Internal)?;
+        let key = SymmetricKey::generate().map_err(|_| LedgerError::Internal)?;
+        let protected = self
+            .protector
+            .protect(id, key.expose_secret())
+            .map_err(map_protection)?;
+        write_atomic(&self.key_path(id), &protected)?;
+        let hex_key = hex(key.expose_secret());
+        let database_path = self.database_path(id);
+        SqliteLedger::open(&database_path, &hex_key).map_err(|_| LedgerError::DatabaseUnreadable {
+            path: database_path.display().to_string(),
+        })
+    }
+
+    /// Removes the files of a restore that did not finish.
+    pub(crate) fn discard_restore(&self, id: &str) {
+        let _ = fs::remove_dir_all(self.directory(id));
+    }
+
+    /// Adds a restored ledger to the catalog and selects it.
+    ///
+    /// # Errors
+    ///
+    /// Returns a conflict when the ledger is already in the catalog, or a
+    /// store error when the catalog or database cannot be read.
+    pub(crate) fn finish_restore(&mut self, id: &str) -> Result<LedgerSummary, LedgerError> {
+        self.ensure_catalog()?;
+        if self.catalog.descriptor(id).is_some() {
+            return Err(LedgerError::Conflict);
+        }
+        let provisional = LedgerDescriptor {
+            id: id.to_string(),
+            name: String::new(),
+            emoji: String::new(),
+            created_at: 0,
+        };
+        let open = self.open_ledger(&provisional)?;
+        let created_at = open.settings.created_at().as_millisecond().max(0);
+        let descriptor = LedgerDescriptor {
+            id: id.to_string(),
+            name: open.profile.name().to_string(),
+            emoji: open.profile.emoji().to_string(),
+            created_at,
+        };
+        let mut next = self.catalog.clone();
+        next.ledgers.push(descriptor.clone());
+        next.active_ledger_id = Some(id.to_string());
+        self.store.save(&next)?;
+        self.catalog = next;
+        let summary = self.summary(&descriptor);
+        self.active = Some(OpenLedger { descriptor, ..open });
+        self.failures.remove(id);
+        Ok(summary)
+    }
+
     /// Removes a ledger from this device without deleting its files.
     ///
     /// # Errors

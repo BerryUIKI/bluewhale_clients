@@ -32,6 +32,10 @@ pub enum SyncError {
     ServerRejected,
     /// The device or ledger key material is missing.
     KeyMaterialMissing,
+    /// Another device has not authorized this device for the ledger yet.
+    EnrollmentPending,
+    /// The ledger could not be restored on this device.
+    RestoreFailed,
     /// A stored secret could not be protected or unprotected.
     KeyProtection,
     /// The conflict does not exist.
@@ -59,6 +63,8 @@ impl SyncError {
             Self::Network => "errors.sync_network",
             Self::ServerRejected => "errors.sync_server",
             Self::KeyMaterialMissing => "errors.sync_key_missing",
+            Self::EnrollmentPending => "errors.sync_enrollment_pending",
+            Self::RestoreFailed => "errors.sync_restore_failed",
             Self::KeyProtection => "errors.sync_key_protection",
             Self::ConflictNotFound => "errors.sync_conflict_not_found",
             Self::ConflictResolved => "errors.sync_conflict_resolved",

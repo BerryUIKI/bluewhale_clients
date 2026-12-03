@@ -6,8 +6,9 @@ use std::time::Duration;
 use clients_platform::KeyProtector;
 use core_sync::{
     AckRequest, AuthSession, Device, DeviceList, DeviceRegistrationRequest, LedgerKeyUpdateRequest,
-    LedgerList, LedgerRegistrationRequest, LedgerSummary, MagicLinkRequest, PullResponse,
-    PushRequest, PushResponse, RefreshRequest, SyncTransport, SyncTransportError, VerifyRequest,
+    LedgerKeys, LedgerList, LedgerRegistrationRequest, LedgerSummary, MagicLinkRequest,
+    PullResponse, PushRequest, PushResponse, RefreshRequest, SyncTransport, SyncTransportError,
+    VerifyRequest,
 };
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
@@ -309,6 +310,21 @@ impl<'a> SyncApi<'a> {
             Some(body),
         )?;
         self.empty(response)
+    }
+
+    /// Reads the key envelopes the server holds for this device.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`SyncError`] for a network or server failure.
+    pub fn ledger_keys(&self, access: &str, ledger_id: Uuid) -> Result<LedgerKeys, SyncError> {
+        let response = self.send(
+            "GET",
+            &format!("/v1/ledgers/{ledger_id}/keys"),
+            Some(access),
+            None,
+        )?;
+        self.json(response)
     }
 
     /// Pushes a batch of operations.

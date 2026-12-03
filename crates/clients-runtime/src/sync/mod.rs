@@ -9,6 +9,7 @@ pub mod config;
 pub mod error;
 pub mod identity;
 pub mod queue;
+pub mod restore;
 pub mod runner;
 pub mod service;
 pub mod transport;
@@ -19,6 +20,7 @@ mod service_tests;
 
 pub use error::SyncError;
 pub use queue::ChangeQueue;
+pub use restore::{RemoteLedger, remote_ledgers, restore};
 pub use service::{
     BackgroundSyncSummary, ConflictResolution, ConflictSummary, DeviceSummary, SyncOutcomeSummary,
     SyncStatus,

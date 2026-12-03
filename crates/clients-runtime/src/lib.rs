@@ -39,7 +39,7 @@ pub use settings::{
 };
 pub use sync::{
     BackgroundSyncSummary, ChangeQueue, ConflictResolution, ConflictSummary, DeviceSummary,
-    SyncError, SyncOutcomeSummary, SyncStatus,
+    RemoteLedger, SyncError, SyncOutcomeSummary, SyncStatus, remote_ledgers, restore,
 };
 
 /// Build and platform information the application shell displays.
