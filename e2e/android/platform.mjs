@@ -96,6 +96,27 @@ async function runStep(name, action) {
   }
 }
 
+async function unlockWithPin() {
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await sleep(2_500);
+  inputText(adb, pin);
+  await sleep(500);
+  keyevent(adb, 66);
+  await expectHeading(page, "Dashboard", 30_000);
+}
+
+async function waitForGrace(seconds) {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const settings = await expectInvoke("device_settings");
+    if (settings.appLockGraceSeconds === seconds) {
+      return;
+    }
+    await sleep(500);
+  }
+  throw new Error(`the lock grace period was not stored as ${seconds} seconds`);
+}
+
 try {
   await waitForBoot(adb);
   const device = {
@@ -195,6 +216,8 @@ try {
     if (!status.enabled || !status.available) {
       throw new Error(`the app lock was not enabled: ${JSON.stringify(status)}`);
     }
+    // The default grace period is immediate.
+    await waitForGrace(0);
 
     // Leaving the task locks the app through the native hook.
     await page.getByRole("link", { name: "Overview" }).click();
@@ -203,15 +226,57 @@ try {
     adb("shell", "am", "start", "-n", activityName);
     await sleep(3_000);
     await expectHeading(page, "Bluewhale is locked");
-    await page.getByRole("button", { name: "Unlock" }).click();
-    await sleep(2_500);
-    inputText(adb, pin);
-    await sleep(500);
-    keyevent(adb, 66);
-    await expectHeading(page, "Dashboard", 30_000);
+    await unlockWithPin();
     const unlocked = await expectInvoke("app_lock_status");
     if (unlocked.locked) {
       throw new Error("the ledger is still locked after the credential prompt");
+    }
+  });
+
+  await runStep("lock grace period", async () => {
+    await page.getByRole("link", { name: "Settings" }).click();
+    const section = page.getByRole("group", { name: "App lock" });
+    await section.getByLabel("Lock after leaving the app").selectOption("30");
+    await waitForGrace(30);
+
+    // A short trip to the background reopens without a prompt.
+    await page.getByRole("link", { name: "Overview" }).click();
+    keyevent(adb, 3);
+    await sleep(5_000);
+    adb("shell", "am", "start", "-n", activityName);
+    await sleep(2_500);
+    await expectHeading(page, "Dashboard", 30_000);
+    const quick = await expectInvoke("app_lock_status");
+    if (quick.locked) {
+      throw new Error("the quick return demanded authentication");
+    }
+
+    // Returning after the grace period locks the app.
+    keyevent(adb, 3);
+    await sleep(35_000);
+    adb("shell", "am", "start", "-n", activityName);
+    await sleep(2_500);
+    await expectHeading(page, "Bluewhale is locked");
+    await unlockWithPin();
+  });
+
+  await runStep("process-death recovery while unlocked", async () => {
+    // The driver caches the WebView it has seen; drop it so the relaunched
+    // application gets a fresh page target.
+    await androidDevice?.close().catch(() => {});
+    androidDevice = null;
+    adb("shell", "am", "force-stop", packageName);
+    await sleep(1_500);
+    launch(adb);
+    await sleep(3_000);
+    androidDevice = await startDevice(serial);
+    page = await connect(androidDevice);
+    // A killed process starts locked: no ledger was opened before the prompt.
+    await expectHeading(page, "Bluewhale is locked");
+    await unlockWithPin();
+    const status = await expectInvoke("app_lock_status");
+    if (!status.enabled || status.locked) {
+      throw new Error(`the app lock did not survive process death: ${JSON.stringify(status)}`);
     }
   });
 

@@ -181,6 +181,10 @@ try {
     await expectText(page, "Signed in as");
     await page.getByRole("button", { name: "Enable sync for this ledger" }).click();
     await expectText(page, "This ledger syncs with your account.", 60_000);
+    // The status card, the empty conflict queue, and the device list render.
+    await expectText(page, "Last sync", 30_000);
+    await expectText(page, "No conflicts.", 30_000);
+    await expectText(page, "Devices", 30_000);
     const status = await expectInvoke("sync_status");
     result.enabled = {
       signedIn: status.signedIn,
@@ -209,6 +213,29 @@ try {
     result.queuedPending = status.pending;
   });
 
+  await runStep("queueing survives process death", async () => {
+    const before = await expectInvoke("sync_status");
+    if (before.pending < 1) {
+      throw new Error(`the entry was not queued before the kill: ${JSON.stringify(before)}`);
+    }
+    // The driver caches the WebView it has seen; drop it for the relaunch.
+    await androidDevice?.close().catch(() => {});
+    androidDevice = null;
+    adb("shell", "am", "force-stop", packageName);
+    await sleep(1_500);
+    launch(adb);
+    await sleep(3_000);
+    androidDevice = await startDevice(serial);
+    page = await connect(androidDevice);
+    const after = await expectInvoke("sync_status");
+    if (after.pending !== before.pending) {
+      throw new Error(
+        `the queue changed across process death: ${before.pending} -> ${after.pending}`,
+      );
+    }
+    result.processDeathPending = after.pending;
+  });
+
   await runStep("pushing the entry from the background worker", async () => {
     const before = (await summary()).operations;
     adb("shell", "input", "keyevent", "3");
@@ -231,6 +258,23 @@ try {
     if (status.pending !== 0) {
       throw new Error(`the queue still has pending entries: ${JSON.stringify(status)}`);
     }
+  });
+
+  await runStep("a second background run changes nothing", async () => {
+    const before = (await summary()).operations;
+    adb("shell", "input", "keyevent", "3");
+    await sleep(3_000);
+    if (!runBackgroundWorker()) {
+      throw new Error("the one-time background work was not scheduled");
+    }
+    await sleep(10_000);
+    const after = (await summary()).operations;
+    adb("shell", "am", "start", "-n", activityName);
+    await sleep(2_000);
+    if (after !== before) {
+      throw new Error(`the idle worker pushed operations: ${before} -> ${after}`);
+    }
+    result.idempotent = true;
   });
 
   await runStep("notifying a failed background sync", async () => {
