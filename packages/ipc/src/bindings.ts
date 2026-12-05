@@ -455,6 +455,20 @@ export const commands = {
 	 *  cannot be produced, or the platform cannot save the file.
 	 */
 	ledgerExport: (options?: InvokeOptions) => typedError<ExportResultDto_Serialize, CommandError_Serialize>(__TAURI_INVOKE("ledger_export", undefined, options)),
+	/**
+	 *  Writes synthetic transactions into the active ledger.
+	 * 
+	 *  This command exists for the Android performance check. It is a development
+	 *  diagnostic: release builds register the command but always return an
+	 *  unavailable error, and no seeding code is compiled into them.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an unavailable error in release builds, a forbidden error while the
+	 *  application lock is engaged, or a ledger error when the active ledger cannot
+	 *  be written.
+	 */
+	debugSeedTransactions: (count: number, options?: InvokeOptions) => typedError<DebugSeedResultDto, CommandError_Serialize>(__TAURI_INVOKE("debug_seed_transactions", { count }, options)),
 };
 
 /* Types */
@@ -1099,6 +1113,12 @@ export type DayCashFlowDto_Serialize = {
 	savings: MoneyDto,
 	/**  The day's transactions. */
 	transactions: TransactionDto_Serialize[],
+};
+
+/**  The result of seeding synthetic transactions. */
+export type DebugSeedResultDto = {
+	/**  The number of entries written. */
+	created: number,
 };
 
 /**  Default content created with a ledger. */
