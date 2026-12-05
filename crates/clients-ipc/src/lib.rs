@@ -8,7 +8,6 @@
 
 pub mod commands;
 pub mod dashboard;
-pub mod debug;
 mod error;
 pub mod ledger;
 pub mod master_data;
@@ -152,7 +151,6 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::notification_status,
             commands::notification_set_enabled,
             commands::ledger_export,
-            debug::debug_seed_transactions,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
