@@ -14,6 +14,23 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// The upload key and its passwords live outside the repository: the path is
+// taken from BLUEWHALE_UPLOAD_PROPERTIES or ~/.bluewhale/upload.properties. A
+// checkout without the file still builds, but the release bundle is unsigned.
+val uploadPropertiesFile = System.getenv("BLUEWHALE_UPLOAD_PROPERTIES")?.let { file(it) }
+    ?: File(System.getProperty("user.home"), ".bluewhale/upload.properties")
+val uploadProperties = Properties().apply {
+    if (uploadPropertiesFile.exists()) {
+        uploadPropertiesFile.inputStream().use { load(it) }
+    }
+}
+val uploadSigningReady = uploadPropertiesFile.exists()
+if (uploadSigningReady) {
+    logger.lifecycle("Release signing uses ${uploadPropertiesFile.path}")
+} else {
+    logger.lifecycle("Release signing is disabled: ${uploadPropertiesFile.path} not found")
+}
+
 android {
     // The Phase 4 emulator runs Android 16 (API 36); platform 37 is a preview
     // SDK, and an APK compiled against it is not launchable on the release
@@ -27,6 +44,16 @@ android {
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    signingConfigs {
+        if (uploadSigningReady) {
+            create("upload") {
+                storeFile = file(uploadProperties.getProperty("storeFile"))
+                storePassword = uploadProperties.getProperty("storePassword")
+                keyAlias = uploadProperties.getProperty("keyAlias")
+                keyPassword = uploadProperties.getProperty("keyPassword")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -44,6 +71,9 @@ android {
         getByName("release") {
             optimization {
                enable = true
+            }
+            if (uploadSigningReady) {
+                signingConfig = signingConfigs.getByName("upload")
             }
             proguardFiles(
                 *fileTree(".") {

@@ -108,6 +108,17 @@ function applicationPid() {
   }
 }
 
+// A release build is not debuggable, so `run-as` cannot read its data
+// directory. The same flows run there; only this file check needs a debug
+// package.
+function isDebuggable() {
+  try {
+    return adb("shell", "run-as", packageName, "id").startsWith("uid=");
+  } catch {
+    return false;
+  }
+}
+
 let androidDevice = null;
 let webView = null;
 let connected = null;
@@ -243,19 +254,24 @@ try {
     await expectText(reopened, "Lunch with Alex");
   });
 
-  await runStep("ledger files on the device", async () => {
-    const listing = adb("shell", "run-as", packageName, "ls", "-lR", "ledgers");
-    await writeFile(join(artifacts, "device-data.txt"), `${listing}\n`);
-    for (const file of ["ledger.db", "ledger.key"]) {
-      if (!listing.includes(file)) {
-        throw new Error(`${file} is missing from the application data:\n${listing}`);
+  const debuggable = isDebuggable();
+  if (debuggable) {
+    await runStep("ledger files on the device", async () => {
+      const listing = adb("shell", "run-as", packageName, "ls", "-lR", "ledgers");
+      await writeFile(join(artifacts, "device-data.txt"), `${listing}\n`);
+      for (const file of ["ledger.db", "ledger.key"]) {
+        if (!listing.includes(file)) {
+          throw new Error(`${file} is missing from the application data:\n${listing}`);
+        }
       }
-    }
-  });
+    });
+  } else {
+    console.log("- ledger files on the device … skipped, the package is not debuggable");
+  }
 
   await writeFile(
     join(artifacts, "android-run.json"),
-    `${JSON.stringify({ device, coldStartMs: coldStart.totalTimeMs, warmStartMs: warmStart?.totalTimeMs, steps: completed }, null, 2)}\n`,
+    `${JSON.stringify({ device, coldStartMs: coldStart.totalTimeMs, warmStartMs: warmStart?.totalTimeMs, steps: completed, debuggable }, null, 2)}\n`,
   );
   console.log(`\nandroid: ${completed} steps passed`);
 } catch (error) {

@@ -84,18 +84,43 @@ Remove-Item Env:PERL5LIB -ErrorAction SilentlyContinue
 foreach ($name in "TARGET_CC", "TARGET_CXX", "TARGET_AR", "TARGET_RANLIB") {
   Remove-Item "Env:$name" -ErrorAction SilentlyContinue
 }
+
+# Host build scripts (OpenSSL, jni-sys) need MSVC and Perl. Import the
+# environment from a command script named by BLUEWHALE_BUILD_ENV (or the
+# repository's target/build-env.bat) so the build does not depend on the shell
+# that started it.
+$buildEnv = if ($env:BLUEWHALE_BUILD_ENV) {
+  $env:BLUEWHALE_BUILD_ENV
+} else {
+  Join-Path $root "target/build-env.bat"
+}
+if (Test-Path $buildEnv) {
+  Write-Host "Importing the build environment from $buildEnv"
+  & cmd /c "call `"$buildEnv`" >nul 2>&1 && set" | ForEach-Object {
+    if ($_ -match "^([^=]+)=(.*)$") {
+      Set-Item -Path "Env:$($matches[1])" -Value $matches[2]
+    }
+  }
+} elseif (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
+  Write-Warning "No build environment: set BLUEWHALE_BUILD_ENV to a script that calls vcvars64.bat."
+}
 if (-not $env:ProgramData) { $env:ProgramData = "C:\ProgramData" }
 $env:JAVA_HOME = $javaHome
 $env:ANDROID_HOME = $sdk
 $env:NDK_HOME = $ndk
 $env:Path = @(
-  $msysBin
-  $ndkBin
   (Join-Path $javaHome "bin")
+  $ndkBin
   (Join-Path $sdk "platform-tools")
   $env:Path
+  $msysBin
 ) -join ";"
 Set-Item -Path "Env:CARGO_TARGET_$($target.EnvName)_LINKER" -Value $linker
+
+# The vendored OpenSSL is configured by a Perl script that must emit Unix paths
+# for an Android target. The Windows Perl used for host build scripts rejects
+# that, so the cross-compiled library uses the MSYS2 Perl instead.
+$env:OPENSSL_SRC_PERL = Join-Path $msysBin "perl.exe"
 
 $started = Get-Date
 
