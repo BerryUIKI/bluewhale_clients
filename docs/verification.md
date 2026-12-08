@@ -1088,4 +1088,176 @@ local value converged both devices.
   upload/download and large-ledger replay time are not implemented or measured.
 - **Restore edge cases:** process death during a restore, several simultaneous
   conflicts, and revoking the restored device are not exercised.
-- **TalkBack, 10k performance, signed AAB, device matrix:** deferred to P4.5.
+- **TalkBack, 10k performance, signed AAB, device matrix:** deferred then to
+  P4.5; the Phase 4.5 section below records those runs.
+
+## Phase 4.5 Android validation (2026-12-08)
+
+### Environment
+
+| Item      | Value                                                                                                            |
+| --------- | ---------------------------------------------------------------------------------------------------------------- |
+| Date      | 2026-12-08                                                                                                       |
+| Host      | Windows 10 Pro 10.0.19045, `x86_64-pc-windows-msvc`                                                              |
+| Node      | 22.23.2 (the repository asks for 24), pnpm 11.18.0                                                               |
+| Rust      | 1.97.1                                                                                                           |
+| Tauri     | 2.12.7                                                                                                           |
+| Toolchain | Android SDK 36, NDK 27.2.12479018, JDK 21, MSVC 14.44 through Visual Studio Build Tools 2022                     |
+| API 36    | `bluewhale-api36`, Android 16, 1080x2400 at 420 dpi, WebView 133.0.6943.137, x86_64                              |
+| API 29    | `bluewhale-api29`, Android 10, 1080x1920 at 420 dpi, system WebView upgraded from 74.0 to 133.0.6943.137, x86_64 |
+| TalkBack  | 16.0 (`com.google.android.marvin.talkback`)                                                                      |
+| Server    | local harness on `127.0.0.1:18080` over PostgreSQL 17.7                                                          |
+
+### Commands and results
+
+| Command                                                     | Result                                                            |
+| ----------------------------------------------------------- | ----------------------------------------------------------------- |
+| `pnpm format`, `pnpm lint`, `pnpm typecheck`                | Clean.                                                            |
+| `pnpm test`                                                 | 101 tests passed.                                                 |
+| `cargo fmt --all --check`                                   | Clean.                                                            |
+| `cargo clippy -p clients-ipc --all-targets -- -D warnings`  | Clean; the linker's missing OpenSSL PDB is not a clippy finding.  |
+| `cargo test -p clients-ipc`                                 | 24 tests passed, including the bindings drift test.               |
+| `pwsh -File android/build-debug.ps1`                        | x86_64 debug APK, 265,540,026 bytes.                              |
+| `node e2e/android/perf.mjs` (API 36)                        | 7 steps passed.                                                   |
+| `node e2e/android/accessibility.mjs` (API 36)               | 12 steps passed; setup and 12 screens with 0 axe findings.        |
+| `node e2e/android/localization.mjs` (API 36)                | 6 steps passed; setup and 12 screens clean.                       |
+| `node e2e/android/matrix.mjs` (API 36)                      | 6 steps passed across four display and language combinations.     |
+| `node e2e/android/run.mjs --serial emulator-5554` (API 29)  | 12 steps passed.                                                  |
+| `node e2e/android/platform.mjs --serial emulator-5554`      | 8 steps passed.                                                   |
+| `node e2e/android/sync.mjs --serial emulator-5554`          | 7 steps passed against the harness.                               |
+| `pwsh -File android/build-release.ps1`                      | Signed AAB, 16,043,803 bytes; `jarsigner` reports `jar verified`. |
+| `bundletool build-apks --mode=universal` then `adb install` | Universal APK, 32,645,806 bytes, installed on API 36.             |
+| `node e2e/android/run.mjs --serial emulator-5556` (release) | 11 steps passed; the file check is skipped on a release build.    |
+
+### 10,000 entries
+
+`perf.mjs` clears the data, creates a ledger, calls the debug-only
+`debug_seed_transactions` command for 10,000 synthetic entries, and measures the
+screens a user waits for:
+
+| Step                                | Observed  | Budget |
+| ----------------------------------- | --------- | ------ |
+| Seeding 10,000 entries              | 26,705 ms | 180 s  |
+| Cold start to the dashboard heading | 2,812 ms  | —      |
+| `am start -W` first frame           | 1,674 ms  | —      |
+| Dashboard after its query settles   | 2,144 ms  | 8 s    |
+| Transaction list, first page        | 1,572 ms  | 8 s    |
+| Search over 10,000 entries          | 1,560 ms  | 8 s    |
+| Clearing the filters                | 494 ms    | —      |
+| Show more                           | 262 ms    | 4 s    |
+| PSS after the run                   | 161 MB    | 600 MB |
+
+- The dashboard rendered 622 transaction rows in a 4,836 px page. The list query
+  still returns every entry and the interface pages at 100 rows, so the measured
+  latency stays inside the budgets without a server-side limit or a total count.
+- The seeding command exists only in debug builds: a release build compiles no
+  seeding code and answers `errors.debug_only`.
+- The 26.7 s seed time is a per-row insert path rather than a bulk loader; it
+  costs the check, not the product.
+
+### Accessibility
+
+- Every screen the runners reach (setup, overview, transactions, a new entry,
+  reports, settings, sync, recovery, and the ledger list) was scanned with axe
+  for WCAG 2.0 A and AA: 0 findings across setup and 12 screens.
+- The structural pass found one `h1` per screen, no skipped heading levels, no
+  duplicate ids, no image without alternative text, no interactive element
+  without an accessible name, a `main` landmark, and a `lang` attribute:
+  0 problems.
+- With TalkBack enabled, `dumpsys accessibility` reported the service bound and
+  `uiautomator` dumped a WebView tree of 67 nodes that mixes Chinese and English
+  labels and exposes the "Main navigation" landmark, so the web content is
+  reachable through the accessibility tree.
+- Logcat produced no TalkBack speech while the runner swiped, so the spoken
+  output is not asserted; see the unverified list. The runner restores the
+  previous accessibility settings afterwards.
+
+### Localization
+
+- The run switched the interface to Simplified Chinese, completed first-run
+  setup (the default account "现金" and the seeded categories follow the
+  language), and audited every screen: 0 axe findings, no horizontal overflow,
+  no text outside its container, and no English left untranslated outside the
+  allowlist (currency codes, the product name, seeded memos, `UTC`, region and
+  city identifiers, file paths, UUIDs, URLs, and language names).
+- Formats follow the language: dates read "2026年1月5日", amounts "−12.50 CNY",
+  the month heading "2026年1月", and the sync line "上次同步" and "从未".
+- Switching back to English through Settings restored `lang="en"` and English
+  labels.
+- The audit found one real defect: Settings listed desktop keyboard shortcuts
+  (`Alt+H`, `Alt+T`, and so on) on a touch device without a keyboard. The
+  section now renders only when `(pointer: fine)` matches; the interface tests
+  cover the setting and the emulator run confirms the section is gone.
+
+### Display matrix
+
+`matrix.mjs` set 720x1600 at 320 dpi (360 dp) and rotated the display, giving
+four combinations of portrait and landscape with English and Simplified
+Chinese. In each one it restarted the application and audited the overview,
+transactions, a new entry, reports, settings, and the sync screen: 0 overflow,
+0 out-of-bounds elements, 0 oversized controls, and no serious or critical axe
+findings at 360x800 and 800x360. The runner restored 1080x2400 at 420 dpi and
+asserted the restore.
+
+### Android 10
+
+- The API 29 image ships WebView 74, below the Chromium 111 the interface's
+  styling needs. The runner installed the Play-signed `TrichromeLibrary` and
+  then the WebView 133 pulled from the API 36 image (signature
+  `CN=webview,OU=Android,O=Google Inc.`), which is what a Play update does on a
+  real device; `dumpsys webviewupdate` then reported 133.
+- The offline flows passed (cold start 1,532 ms, warm start 1,081 ms), as did
+  the platform checks (notifications, lock with the device credential, the 30 s
+  grace period, the lock surviving process death, the SAF export, and state
+  restore) and the harness-backed sync (queue across process death, forced
+  worker, idempotent second run, failure notification).
+- Two runner assumptions came from Android 13 and above: the notification
+  permission is now requested only at API 33 or higher, and the `jobscheduler`
+  dump reports a different namespace at API 29, so the runners read the
+  namespace from the dump instead of assuming the package name.
+
+### Signed bundle
+
+- The bundle is signed with a key created outside the repository
+  (`~/.bluewhale/upload.jks`, alias `upload`, valid until 2054-04-25,
+  certificate SHA-256
+  `DA:DF:92:C6:81:2B:47:2B:F6:B5:28:46:66:6D:2D:5E:42:CA:D3:15:5E:84:0A:2F:78:D7:EA:4E:21:B8:BA:A9`).
+  It is a local internal-testing key, not a Play upload key, and the passwords
+  stay in the properties file outside the repository.
+- The first signed bundle crashed at startup with
+  `NoSuchMethodException: androidx.work.impl.WorkDatabase_Impl.<init>`: R8 kept
+  the Room-generated class name but removed the constructor WorkManager reflects
+  on. The keep rules now retain the generated database classes and the
+  `ListenableWorker` constructor, and the rebuilt bundle starts.
+- The rebuilt bundle's flows pass on the release install (cold start 589 ms,
+  warm start 443 ms), so the minified build is exercised rather than the debug
+  one. The R8 mapping is written under
+  `app/build/outputs/mapping/universalRelease/`.
+- `java.util.Properties` reads a backslash as an escape, so a Windows path in
+  the signing properties fails to load; the initializer writes forward slashes.
+
+### Observations
+
+- Building the release library on Windows needs MSVC for host build scripts and
+  MSYS2's Perl for the Android OpenSSL configuration. The scripts import a
+  `vcvars64.bat` environment from `BLUEWHALE_BUILD_ENV` and set
+  `OPENSSL_SRC_PERL` for the cross-compiled library.
+- The interface build and both release libraries took about 30 minutes on this
+  machine; the bundle step took another 1-2 minutes once the libraries existed.
+- The emulator's WebView tree mixes languages in the TalkBack dump because the
+  runner left seeded Chinese memos in a mostly English interface; the labels
+  themselves are localized.
+
+### Not verified in this environment
+
+- **Physical devices:** every run is an emulator.
+- **Android releases 24-28 and 30-35:** the minimum SDK is 24, and only API 29
+  and API 36 were exercised.
+- **TalkBack speech:** the service is bound and the tree is correct, but no
+  spoken announcement was captured; a screen-reader review by a person is still
+  to do.
+- **Play signing:** the Play upload key, Play App Signing, and an upgrade across
+  signing keys are not covered; the bundle is signed with a local key.
+- **Split delivery:** only `bundletool --mode=universal` was installed; the
+  device-targeted split set was not exercised.
+- **Restore on Android 10:** `restore.mjs` was not run at API 29.

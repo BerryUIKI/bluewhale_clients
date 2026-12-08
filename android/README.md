@@ -15,14 +15,21 @@ application's private directory and never leaves the device in this increment.
 The Phase 0 toolchain is recorded in `docs/clients/SPIKE_RESULTS.md` in the core
 repository. On this machine:
 
-| Component    | Version / location                                                                               |
-| ------------ | ------------------------------------------------------------------------------------------------ |
-| JDK          | 21 (`D:\dev\android\jdk\jdk-21`)                                                                 |
-| Android SDK  | `D:\dev\android\sdk` with platform 37, build-tools 37, platform-tools                            |
-| NDK          | 27.2.12479018                                                                                    |
-| Emulator     | AVD `bluewhale-api36`, Android 16 (API 36), x86_64, WHPX                                         |
-| MSYS2        | `C:\msys64` (GNU make and Perl, needed by vendored OpenSSL)                                      |
-| Rust targets | `aarch64-linux-android`, `armv7-linux-androideabi`, `i686-linux-android`, `x86_64-linux-android` |
+| Component    | Version / location                                                                                   |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| JDK          | 21 (`D:\dev\android\jdk\jdk-21`)                                                                     |
+| Android SDK  | `D:\dev\android\sdk` with platform 37, build-tools 37, platform-tools                                |
+| NDK          | 27.2.12479018                                                                                        |
+| Emulator     | AVD `bluewhale-api36`, Android 16 (API 36), x86_64, WHPX; AVD `bluewhale-api29`, Android 10 (API 29) |
+| MSYS2        | `C:\msys64` (GNU make and Perl, needed by vendored OpenSSL)                                          |
+| Rust targets | `aarch64-linux-android`, `armv7-linux-androideabi`, `i686-linux-android`, `x86_64-linux-android`     |
+
+Host build scripts (OpenSSL, `jni-sys`) are compiled for Windows and need the
+MSVC toolchain. The build scripts import an environment command script so a
+fresh shell works: set `BLUEWHALE_BUILD_ENV` to a batch file that calls
+`vcvars64.bat` and adds Strawberry Perl, or fall back to
+`target/build-env.bat`. Without it, an incremental build can reuse cached host
+objects, but a clean build fails at the first host build script.
 
 The scripts need PowerShell 7 (`pwsh`); Windows PowerShell 5.1 has script
 execution disabled on this machine.
@@ -34,6 +41,7 @@ $env:JAVA_HOME = "D:\dev\android\jdk\jdk-21"
 $env:ANDROID_HOME = "D:\dev\android\sdk"
 $env:NDK_HOME = "D:\dev\android\sdk\ndk\27.2.12479018"
 # Optional: $env:MSYS2_ROOT = "C:\msys64"
+# Optional: $env:BLUEWHALE_BUILD_ENV = "D:\dev\bluewhale_core\target\build-env.bat"
 ```
 
 ## Build
@@ -65,6 +73,49 @@ CLI writes (`jniLibs`, `assets/tauri.conf.json`, `tauri.settings.gradle`,
 `tauri.properties`) is regenerated on each build. After upgrading Tauri, run
 `pnpm --filter @bluewhale/desktop tauri android init --ci` to refresh the glue
 and commit the diff.
+
+## Release bundle
+
+The upload key lives outside the repository. Create it once (it writes
+`~/.bluewhale/upload.jks` and `~/.bluewhale/upload.properties`), then build:
+
+```powershell
+pwsh -File android/build-release.ps1 -InitializeKey
+pwsh -File android/build-release.ps1
+```
+
+The script builds the interface and the release Rust library for `arm64-v8a`
+and `x86_64`, writes the release keep rules (the Tauri activity, the plugin
+host classes, `LockBridge`, `Notifications`, `BackgroundSync`, and `SyncWorker`
+are kept because native code reaches them by name, and Room and WorkManager's
+generated database and worker classes keep the constructors they reflect on),
+and runs `bundleUniversalRelease`. Gradle reads the signing properties from
+`BLUEWHALE_UPLOAD_PROPERTIES` or `~/.bluewhale/upload.properties`; a checkout
+without them still builds, but the bundle is unsigned. The script prints the
+AAB path, size, and SHA-256, and verifies the signature with `jarsigner`.
+
+The cross-compiled OpenSSL is configured by MSYS2's Perl (the script sets
+`OPENSSL_SRC_PERL`), because OpenSSL's `Configure` rejects the Windows Perl used
+for host build scripts when the target is Android.
+
+To install what the bundle actually ships, turn it into a universal APK with
+`bundletool` and install that on an emulator without the debug signature:
+
+```powershell
+java -jar bundletool.jar build-apks --bundle=<aab> --output=release.apks `
+  --mode=universal --ks=<upload.jks> --ks-key-alias=upload `
+  --ks-pass=file:<store-password-file> --key-pass=file:<key-password-file>
+Expand-Archive release.apks release-universal
+adb -s emulator-5556 install -r release-universal/universal.apk
+```
+
+A release install cannot be inspected with `run-as`; `e2e/android/run.mjs` runs
+its flows there and skips that one file check.
+
+This upload key is a local internal-testing key, not a Play upload key. If it is
+lost, an update signed with a different key cannot replace installations that
+used it; back it up outside the machine. Its certificate SHA-256 is recorded in
+`docs/verification.md`.
 
 ## Run
 
@@ -152,6 +203,92 @@ when nothing ran. It checks the harness summary for the pushed operation, reads
 the last-sync time, and then removes the port forward to make the next worker
 fail and confirm the notification.
 
+## Performance check
+
+With the debug APK installed (the seeding command exists only in debug builds):
+
+```powershell
+node e2e/android/perf.mjs --adb "D:\dev\android\sdk\platform-tools\adb.exe" --serial emulator-5554
+```
+
+The runner clears the application data, creates a ledger, seeds 10,000 synthetic
+entries through the debug-only `debug_seed_transactions` command, force-stops
+the process, and measures the cold start, the dashboard, the transaction list,
+a search, and paging. It records the numbers in
+`e2e/android/artifacts/perf.json` and compares them with generous budgets
+(`--max-seed`, `--max-dashboard`, `--max-list`, `--max-search`,
+`--max-show-more`, `--max-pss-mb`). Paging renders one hundred rows at a time;
+the runner fails if more appear at once.
+
+## Accessibility check
+
+```powershell
+node e2e/android/accessibility.mjs --adb "D:\dev\android\sdk\platform-tools\adb.exe" --serial emulator-5554
+```
+
+The runner drives the offline flows to populate every screen, then audits each
+screen with axe (`wcag2a`, `wcag2aa`) and a structural pass: one `h1`, no
+skipped levels, no duplicate ids, no image without `alt`, no unnamed interactive
+element, a `main` element, and a document language. It then enables TalkBack
+through `settings put secure` and restores the previous values, dismisses the
+suite's notification dialog, dumps the window hierarchy to
+`e2e/android/artifacts/talkback-tree.xml`, and checks that TalkBack is bound and
+that the WebView's virtual nodes appear. Speech is not asserted: the emulator
+has no usable speech engine, so listening tests stay manual.
+
+## Localization check
+
+```powershell
+node e2e/android/localization.mjs --adb "D:\dev\android\sdk\platform-tools\adb.exe" --serial emulator-5554
+```
+
+The runner starts in Simplified Chinese, creates a ledger through the Chinese
+setup (which also creates localized default names), and audits every screen for
+horizontal overflow, elements outside the viewport, and stray English. Product
+names, currency codes, time-zone identifiers, file paths, and synthetic test
+data are allowed; everything else must be translated. It also asserts Chinese
+month, date, and amount formats and switches back to English through Settings.
+Results land in `e2e/android/artifacts/localization.json`.
+
+## Display matrix
+
+```powershell
+node e2e/android/matrix.mjs --adb "D:\dev\android\sdk\platform-tools\adb.exe" --serial emulator-5554
+```
+
+The runner applies `wm size 720x1600` with `wm density 320` (360 dp) and
+rotation 0 and 1, restarts the application for each configuration, and audits
+the overview, transactions, editor, reports, settings, and sync screens in
+English and Chinese for overflow, out-of-viewport elements, and blocking axe
+findings. It restores the original size, density, and rotation at the end.
+
+## Android 10 emulator
+
+The minimum SDK is 24, but only API 29 is exercised beyond API 36. Create and
+prepare the AVD once:
+
+```powershell
+$env:JAVA_HOME = "D:\dev\android\jdk\jdk-21"
+$env:ANDROID_HOME = "D:\dev\android\sdk"
+# 1. Download the image (about 1 GB) and create the AVD.
+& "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" "system-images;android-29;google_apis;x86_64"
+"no" | & "$env:ANDROID_HOME\cmdline-tools\latest\bin\avdmanager.bat" create avd -n bluewhale-api29 -k "system-images;android-29;google_apis;x86_64" -d pixel
+# 2. Boot it, then upgrade WebView (the image ships 74, which predates the CSS
+#    the interface uses). The APK is pulled from an API 36 image first.
+& "$env:ANDROID_HOME\emulator\emulator.exe" -avd bluewhale-api29
+adb -s emulator-5554 install -r WebViewGoogle-133.0.6943.137.apk
+adb -s emulator-5554 install -r TrichromeLibrary.apk   # install the shared library first
+adb -s emulator-5554 shell dumpsys webviewupdate | Select-String "Current WebView"
+```
+
+The WebView APKs are the Play-signed builds from the API 36 system image
+(`pm path com.google.android.webview`, `product/app/TrichromeLibrary`); installing
+them over the system package is what a Play-store update does on a real device.
+Then install the debug APK and run the runners above. `run.mjs`, `platform.mjs`,
+and `sync.mjs` also pass on API 29; the runner differences they needed (no
+runtime notification permission below Android 13, and the Android 10
+`jobscheduler` addressing) are handled in place.
+
 ## Data
 
 `app_data_dir` resolves to `/data/user/0/com.berryui.bluewhale` on Android.
@@ -183,7 +320,9 @@ adb shell run-as com.berryui.bluewhale ls -lR ledgers
 
 ## Not in this increment
 
-The app lock has no grace period and does not run native key clearing beyond
-closing the ledger; multi-device sync edge cases, TalkBack review, 10k
-performance, signed AABs, and other Android versions and devices are deferred.
-The Phase 4 plan records them.
+Physical devices, Android releases between the tested API 29 and API 36 (the
+manifest allows down to API 24), and TalkBack's spoken output are not covered;
+the automated tree audit runs, but listening tests stay manual. The release
+bundle is signed with a local internal-testing key, not a Play upload key, and
+snapshot-based restore remains a future optimization. The Phase 4 plan records
+these.
