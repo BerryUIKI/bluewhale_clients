@@ -25,7 +25,7 @@ import {
   resolveSerial,
   startDevice,
   waitAndTapText,
-  workJobIds,
+  workJobs,
 } from "./device.mjs";
 import { expectHeading, expectText, screenshot, sleep } from "../support.mjs";
 
@@ -119,33 +119,29 @@ async function waitForOperations(before, timeout) {
 
 /** Runs the one-time background worker; WorkManager waits on the emulator. */
 function runBackgroundWorker() {
-  const ids = workJobIds(adb);
-  if (ids.length === 0) {
+  const jobs = workJobs(adb);
+  if (jobs.length === 0) {
     return false;
   }
-  const oneTime = ids[ids.length - 1];
-  adb(
-    "shell",
-    "cmd",
-    "jobscheduler",
-    "run",
-    "-f",
-    "-n",
-    "androidx.work.systemjobscheduler",
-    packageName,
-    oneTime,
-  );
+  const job = jobs[jobs.length - 1];
+  const namespace = job.namespace === packageName ? [] : ["-n", job.namespace];
+  adb("shell", "cmd", "jobscheduler", "run", "-f", ...namespace, packageName, job.id);
   return true;
 }
 
 try {
+  const sdk = adb("shell", "getprop", "ro.build.version.sdk").trim();
   const initial = await summary();
   console.log(`android: harness summary ${JSON.stringify(initial)}`);
   adb("reverse", `tcp:${port}`, `tcp:${port}`);
   // Clearing the application data also resets its runtime permissions, so the
   // notification permission is granted afterwards.
   adb("shell", "pm", "clear", packageName);
-  adb("shell", "pm", "grant", packageName, "android.permission.POST_NOTIFICATIONS");
+  // The runtime notification permission exists from Android 13; older releases
+  // grant it at install time.
+  if (Number(sdk) >= 33) {
+    adb("shell", "pm", "grant", packageName, "android.permission.POST_NOTIFICATIONS");
+  }
   const coldStart = launch(adb);
   console.log(`android: cold start ${coldStart.totalTimeMs ?? "?"} ms`);
 

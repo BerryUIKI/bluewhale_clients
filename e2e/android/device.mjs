@@ -215,14 +215,31 @@ export async function waitAndTapText(adb, text, timeout = 30_000) {
   return false;
 }
 
-/** Returns the one-time sync job ids in scheduling order for this package. */
-export function workJobIds(adb) {
+/** Returns the sync jobs in scheduling order: their ids and command namespace. */
+export function workJobs(adb) {
+  // The dump names the job by the WorkManager service on newer releases and by
+  // the application's own SystemJobService on Android 10; the job header and
+  // the package identify it either way. `cmd jobscheduler run` addresses the
+  // newer jobs through the WorkManager namespace and the older ones through
+  // the package itself.
   return adb("shell", "dumpsys", "jobscheduler")
     .split(/\r?\n/)
     .filter(
-      (line) => line.includes("JOB androidx.work.systemjobscheduler") && line.includes(packageName),
+      (line) =>
+        line.trimStart().startsWith("JOB #") &&
+        line.includes(packageName) &&
+        line.includes("androidx.work"),
     )
-    .map((line) => /u0a\d+\/(\d+)/.exec(line)?.[1])
+    .map((line) => {
+      const id = /u0a\d+\/(\d+)/.exec(line)?.[1];
+      if (!id) {
+        return null;
+      }
+      const namespace = line.includes("androidx.work.systemjobscheduler")
+        ? "androidx.work.systemjobscheduler"
+        : packageName;
+      return { id, namespace };
+    })
     .filter(Boolean);
 }
 

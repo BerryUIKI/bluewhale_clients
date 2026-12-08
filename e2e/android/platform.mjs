@@ -181,15 +181,20 @@ try {
     if (!(await checkbox.isChecked())) {
       await checkbox.click();
       await sleep(2_000);
-      // The system permission dialog appears outside the WebView.
-      const allowed = await waitForAllow(adb, 15_000);
-      if (!allowed) {
-        const texts = [...uiautomatorDump(adb).matchAll(/text="([^"]+)"/g)]
-          .map((match) => match[1])
-          .slice(0, 20);
-        throw new Error(`the notification permission dialog did not appear: ${texts.join(" | ")}`);
+      // Android 13 introduced the runtime notification permission; older
+      // releases grant it at install time and show no dialog.
+      if (Number(device.sdk) >= 33) {
+        const allowed = await waitForAllow(adb, 15_000);
+        if (!allowed) {
+          const texts = [...uiautomatorDump(adb).matchAll(/text="([^"]+)"/g)]
+            .map((match) => match[1])
+            .slice(0, 20);
+          throw new Error(
+            `the notification permission dialog did not appear: ${texts.join(" | ")}`,
+          );
+        }
+        await sleep(1_500);
       }
-      await sleep(1_500);
     }
     const status = await expectInvoke("notification_status");
     platform.notifications = status;
