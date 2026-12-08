@@ -1,9 +1,20 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SHORTCUTS } from "../../lib/shortcuts";
 
-/** Lists the global navigation shortcuts. */
+/** Whether the device has a precise pointer, which implies a keyboard is likely. */
+function hasPrecisePointer(): boolean {
+  return globalThis.matchMedia?.("(pointer: fine)").matches ?? false;
+}
+
+/** Lists the global navigation shortcuts where they can be used. */
 export function ShortcutsSection() {
   const { t } = useTranslation();
+  // A touch screen has no Alt combinations; listing them there is noise.
+  const [shortcutsAvailable] = useState(hasPrecisePointer);
+  if (!shortcutsAvailable) {
+    return null;
+  }
   return (
     <section
       aria-labelledby="shortcuts-heading"
